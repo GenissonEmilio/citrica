@@ -2,6 +2,7 @@
 import json
 import subprocess
 import time
+from pathlib import Path
 
 from run_flow import ENV, STATE, call, point_at, start_drag, step, wait_for
 
@@ -72,6 +73,20 @@ def main():
     assert ready['body'].startswith('sample') and ready['actions'] == ['Mostrar na pasta'], ready
     time.sleep(1)
     call('Test', 'Screenshot', str(STATE / 'tabs-notification.png'))
+    # Several images become one document, and the notification says so.
+    folder = STATE / 'juntar'
+    folder.mkdir(exist_ok=True)
+    for path in folder.iterdir():
+        path.unlink()
+    pages = [folder / 'pagina1.png', folder / 'pagina2.png']
+    for page in pages:
+        page.write_bytes(Path(sample).read_bytes())
+    call('Desktop', 'Show', json.dumps([str(page) for page in pages]), 'convert')
+    wheel = wait_for(lambda s: s['visible'] and any(i['label'] == 'PDF único' for i in s.get('items', [])))
+    point_at(wheel, 'pdf')
+    step('Button', 'true')
+    step('Button', 'false')
+    assert notification(lambda n: n['title'] == '2 imagens reunidas em um PDF')['body'] == 'imagens.pdf'
     # Cancelling a long conversion ends FFmpeg and leaves only the original.
     folder = STATE / 'cancelar'
     folder.mkdir(exist_ok=True)
@@ -92,10 +107,11 @@ def main():
     assert call('Test', 'NotificationAction', 'Cancelar')[0]
     notification(lambda n: n['title'] == 'Conversão cancelada')
     done = wait_for(lambda s: not s['busy'])
-    assert (done['counts']['converted'], done['counts']['errors']) == (before['converted'] + 1, before['errors'])
+    assert (done['counts']['converted'], done['counts']['errors']) == (before['converted'] + 2, before['errors'])
     assert [path.name for path in folder.iterdir()] == ['video.mp4']
     (STATE / 'tabs-result.json').write_text(json.dumps({'tab_during_drag': True, 'tab_click': True,
-        'tab_keys': True, 'result_notification': ready, 'cancelled_from_notification': True}))
+        'tab_keys': True, 'result_notification': ready, 'joined_images': True,
+        'cancelled_from_notification': True}))
     print('Abas da roda no arraste, no clique e no teclado; aviso de conclusão e cancelamento validados.')
 
 

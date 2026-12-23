@@ -5,7 +5,21 @@
 
 ![Roda nativa durante um arraste no GNOME 50/Wayland](docs/wheel.png)
 
-O Cítrica 0.7 oferece a roda nativa do GNOME Shell no Linux e uma integração Qt/Win32 no Windows. A roda aparece perto do ponteiro durante o arraste de arquivos. A janela do aplicativo serve para configurar o atalho; ferramentas que precisam de parâmetros abrem um diálogo específico.
+O Cítrica 0.7 oferece a roda nativa do GNOME Shell no Linux e uma integração Qt/Win32 no Windows. A roda aparece perto do ponteiro durante o arraste de arquivos. A janela do aplicativo converte sem a roda, para quem prefere soltar os arquivos num lugar fixo; ferramentas que precisam de parâmetros abrem um diálogo específico.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshot-dark.png">
+  <img src="docs/screenshot.png" alt="Janela do Cítrica com três imagens convertidas, os formatos e as ferramentas disponíveis">
+</picture>
+
+**Próxima versão:**
+
+- **Janela do Cítrica:** solte, cole ou escolha arquivos, veja a miniatura de cada um e clique no formato. O andamento aparece por arquivo, dá para cancelar, e **Mostrar na pasta** abre o resultado já selecionado.
+- **Abas na roda:** Converter, Ferramentas e Ações ficam abaixo dela. Passe o arraste sobre a aba, clique, ou use as setas para cima e para baixo. Alt e Ctrl continuam funcionando.
+- **Andamento das conversões da roda:** um aviso mostra o que está sendo feito, com **Cancelar** e **Mostrar na pasta**.
+- **Modo escuro:** a janela, as configurações e a prateleira acompanham o tema do sistema.
+
+![Roda com as abas Converter, Ferramentas e Ações durante um arraste no GNOME](docs/wheel-tabs.png)
 
 **Versão 0.7.0:** aba **Personalizar a roda** com cinco estilos, incluindo Aquarela e Vidro claro translúcidos; editores com prévia ampla, ajustes visuais e linha do tempo de áudio/vídeo. Corrige Compartilhar com LocalSend Flatpak/AppImage no Linux e fecha a roda Windows ao soltar fora de uma opção. [Mudanças, testes e limites](docs/VALIDACAO-0.7.0.md).
 
@@ -23,7 +37,7 @@ Desde a 0.6.0, o Windows inclui FFmpeg/ffprobe, LibreOffice e OCR. A validação
 
 Como alternativas, baixe o [instalador .exe](https://github.com/GenissonEmilio/citrica/releases/download/v0.7.0/citrica-0.7.0-windows-x86_64-setup-unsigned-test.exe) ou o [ZIP portátil](https://github.com/GenissonEmilio/citrica/releases/download/v0.7.0/citrica-0.7.0-windows-x86_64-portable-unsigned-test.zip). Esses arquivos mantêm `unsigned-test` no nome e continuam sem assinatura pública. O instalador EXE usa a conta atual e cria a entrada **Enviar para → Cítrica**. No portátil, extraia tudo e abra `Citrica.exe` mantendo `_internal` ao lado.
 
-Arraste no Explorer, pressione **Shift** e solte no formato. **Alt** abre ferramentas; **Ctrl**, ações. **Ctrl+Alt+C** abre/fecha a roda, já com os arquivos selecionados na janela do Explorer em primeiro plano. O aplicativo permanece na bandeja ao fechar as configurações. O atalho e a inicialização automática são configuráveis.
+Arraste no Explorer, pressione **Shift** e solte no formato. **Alt** abre ferramentas; **Ctrl**, ações; as abas abaixo da roda fazem a mesma troca. **Ctrl+Alt+C** abre/fecha a roda, já com os arquivos selecionados na janela do Explorer em primeiro plano. O aplicativo permanece na bandeja ao fechar a janela. O atalho e a inicialização automática são configuráveis.
 
 Python, Qt, motores de imagem/PDF, QR e detecção de rostos estão incluídos. **PDF→DOCX, DOCX→PDF/TXT, áudio/vídeo e OCR funcionam com os motores incluídos, sem instalar Office, FFmpeg ou Tesseract à parte.** Os resultados e limites dos testes do Explorer estão na documentação de validação.
 
@@ -44,16 +58,16 @@ sudo dnf install ./citrica-0.7.0-1.x86_64.rpm
 citrica --install-gnome
 ~~~
 
-Na primeira instalação, **saia e entre novamente na sessão do GNOME** para ele descobrir a extensão. Atualizações do código da extensão também exigem uma nova sessão; fechar o aplicativo não recarrega o Shell. As configurações informam se a sessão ainda está usando uma revisão anterior.
+Na primeira instalação, **saia e entre novamente na sessão do GNOME** para ele descobrir a extensão. Atualizações do código da extensão também exigem uma nova sessão; fechar o aplicativo não recarrega o Shell. A janela e as configurações informam se a sessão ainda está usando uma revisão anterior.
 
 1. No gerenciador de arquivos, comece a arrastar uma imagem.
 2. Toque **Shift** e solte a tecla. A roda aparece com os formatos compatíveis.
 3. Continue arrastando e solte o arquivo no setor **JPG**, por exemplo.
-4. Uma cópia aparece junto ao original; uma notificação confirma a conclusão.
+4. Uma cópia aparece junto ao original. A notificação permite cancelar durante a conversão e mostrar o resultado na pasta.
 
-**Alt** durante o arraste mostra ferramentas. **Ctrl** mostra ações. **Esc** cancela. O atalho **Super+Shift+C** abre/fecha a roda sem iniciar um arraste. Sem seleção, arraste um arquivo para ela ou clique no centro para escolher arquivos. Para várias páginas de opções, use **Mais** e clique na ferramenta desejada. Setas e Enter também selecionam e aplicam opções.
+**Alt** durante o arraste mostra ferramentas. **Ctrl** mostra ações. **Esc** cancela. O atalho **Super+Shift+C** abre/fecha a roda sem iniciar um arraste. Sem seleção, arraste um arquivo para ela ou clique no centro para escolher arquivos. Para várias páginas de opções, use **Mais** e clique na ferramenta desejada. Setas para os lados e Enter selecionam e aplicam opções; setas para cima e para baixo trocam de aba.
 
-Abra **Cítrica** no menu de aplicativos ou execute `citrica --settings`. Em **Geral e atalhos**, configure o atalho, Shift/Super e animações. Em **Personalizar a roda**, escolha Cítrica, Aquarela, Vidro claro, Grafite ou Alto contraste e salve. O formulário verifica teclas inválidas e conflitos com atalhos registrados no GNOME.
+Abra **Cítrica** no menu de aplicativos para usar a janela, e **Configurações** dentro dela ou `citrica --settings` para os ajustes. Em **Geral e atalhos**, configure o atalho, Shift/Super e animações. Em **Personalizar a roda**, escolha Cítrica, Aquarela, Vidro claro, Grafite ou Alto contraste e salve. O formulário verifica teclas inválidas e conflitos com atalhos registrados no GNOME.
 
 ![Cinco estilos da roda](docs/appearance.png)
 
@@ -70,7 +84,7 @@ sudo apt update
 sudo apt install ./citrica_0.7.0_amd64.deb
 ~~~
 
-O `apt` resolve as dependências automaticamente. Abra **Cítrica** no menu para preparar a integração e o atalho. Quando as configurações pedirem, salve seu trabalho, **saia e entre novamente no GNOME** para carregar a extensão. Depois arraste um arquivo no **Arquivos**, toque **Shift** e solte no formato desejado. [Compatibilidade, dependências e resultados dos testes](docs/UBUNTU.md).
+O `apt` resolve as dependências automaticamente. Abra **Cítrica** no menu para preparar a integração e o atalho. Quando a janela mostrar **Roda: saia e entre na sessão**, salve seu trabalho, **saia e entre novamente no GNOME** para carregar a extensão. Depois arraste um arquivo no **Arquivos**, toque **Shift** e solte no formato desejado. [Compatibilidade, dependências e resultados dos testes](docs/UBUNTU.md).
 
 ## Pacotes 0.7.0 e dependências
 
