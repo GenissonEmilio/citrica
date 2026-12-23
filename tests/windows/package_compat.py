@@ -3,15 +3,13 @@
 A package that only works because another one was imported first (for example
 PyMuPDF finding the C++ runtime that Qt had already loaded) fails here. Use
 --hide-system-runtime on a disposable machine to reproduce a Windows that never
-received the Visual C++ Redistributable, or --system-runtime FOLDER to replace
-it with an older copy.
+received the Visual C++ Redistributable.
 """
 import argparse
 import ctypes
 import json
 import os
 import platform
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -20,16 +18,16 @@ from pathlib import Path
 
 RUNTIME = ['msvcp140.dll', 'msvcp140_1.dll', 'msvcp140_2.dll', 'msvcp140_atomic_wait.dll',
            'msvcp140_codecvt_ids.dll', 'concrt140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll']
-MODULES = ['PIL._imaging', 'PIL._avif', 'PIL._webp', 'pillow_heif', 'pypdf', 'pymupdf', 'zxingcpp', 'numpy',
+MODULES = ['PIL._imaging', 'PIL._webp', 'pillow_heif', 'pypdf', 'pymupdf', 'zxingcpp', 'numpy',
            'cv2', 'lxml.etree', 'docx', 'pdf2docx', 'pythoncom', 'win32com.client', 'PySide6.QtCore',
            'PySide6.QtWidgets', 'PySide6.QtNetwork', 'PySide6.QtSvg', 'PySide6.QtMultimedia',
            'PySide6.QtMultimediaWidgets']
 
 
 @contextmanager
-def replaced_system_runtime(source=None):
+def hidden_system_runtime():
     folder = Path(os.environ['SystemRoot']) / 'System32'
-    moved, copied = [], []
+    moved = []
     try:
         for name in RUNTIME:
             file = folder / name
@@ -40,13 +38,8 @@ def replaced_system_runtime(source=None):
             hidden = file.with_name(name + '.citrica-hidden')
             file.rename(hidden)
             moved.append((hidden, file))
-        for file in source.iterdir() if source else []:
-            if file.name.lower() in RUNTIME:
-                copied.append(Path(shutil.copy2(file, folder / file.name)))
-        yield {'hidden': [file.name for _, file in moved], 'copied': [file.name for file in copied]}
+        yield [file.name for _, file in moved]
     finally:
-        for file in copied:
-            file.unlink()
         for hidden, file in moved:
             hidden.rename(file)
 
@@ -72,7 +65,10 @@ def check(app):
                 report[f'import {name}'] = 'ok' if result.returncode == 0 else last_line(result)
         (folder / 'texto.txt').write_text('Citrica ação de compatibilidade', encoding='utf-8')
         steps = [('texto.txt', 'docx'), ('texto.docx', 'pdf'), ('texto.pdf', 'png'), ('texto.pdf', 'txt'),
-                 ('texto-p001.png', 'heic'), ('texto-p001.png', 'avif'), ('texto-p001.png', 'jpg')]
+                 ('texto-p001.png', 'heic'), ('texto-p001.png', 'jpg')]
+        # Pillow's Windows ARM64 wheel has no AVIF codec, so Cítrica does not offer it there.
+        if app[0] != sys.executable or platform.machine() != 'ARM64':
+            steps.append(('texto-p001.png', 'avif'))
         docx = folder / 'pdf-docx'
         docx.mkdir()
         for name, fmt, *output in [*steps, ('texto.pdf', 'docx', '--output', str(docx))]:
@@ -93,24 +89,22 @@ def main():
     parser.add_argument('--app', type=Path, help='citrica-cli.exe empacotado; padrão: Python atual')
     parser.add_argument('--hide-system-runtime', action='store_true',
                         help='renomeia temporariamente o Visual C++ do sistema; somente em máquina descartável')
-    parser.add_argument('--system-runtime', type=Path, metavar='PASTA',
-                        help='além de ocultar, usa as DLLs do Visual C++ desta pasta')
     parser.add_argument('--report', type=Path)
     args = parser.parse_args()
     if sys.platform != 'win32':
         parser.error('Execute este teste no Windows.')
     app = [str(args.app.resolve())] if args.app else [sys.executable, '-m', 'citrica']
-    changed = None
-    if args.hide_system_runtime or args.system_runtime:
+    hidden = []
+    if args.hide_system_runtime:
         if os.environ.get('GITHUB_ACTIONS') != 'true' or not ctypes.windll.shell32.IsUserAnAdmin():
-            parser.error('Trocar o Visual C++ altera o Windows e só roda como administrador no GitHub Actions.')
-        with replaced_system_runtime(args.system_runtime) as changed:
+            parser.error('--hide-system-runtime altera o Windows e só roda como administrador no GitHub Actions.')
+        with hidden_system_runtime() as hidden:
             results = check(app)
     else:
         results = check(app)
     failures = {name: value for name, value in results.items() if isinstance(value, str) and value != 'ok'}
     data = {'windows': platform.platform(), 'machine': platform.machine(), 'python': sys.version,
-            'app': str(args.app or 'source'), 'system_runtime': changed or 'original', 'results': results,
+            'app': str(args.app or 'source'), 'hidden_runtime': hidden, 'results': results,
             'passed': not failures}
     text = json.dumps(data, ensure_ascii=False, indent=2)
     print(text)

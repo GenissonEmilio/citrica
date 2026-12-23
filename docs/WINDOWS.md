@@ -16,6 +16,15 @@ Alternativa: extraia **todo** o ZIP portátil e abra `Citrica/Citrica.exe`. Mant
 
 O aplicativo no menu abre as configurações. Fechar essa janela mantém o Cítrica na bandeja; o ícone pode estar no menu de ícones ocultos. Clique duas vezes nele para voltar às configurações; use **Sair** para encerrar o aplicativo.
 
+## Compatibilidade
+
+- **Windows 10 versão 1809 ou mais recente, ou Windows 11.** O Qt 6.12 não funciona em versões anteriores, e o instalador recusa a instalação nelas.
+- **Visual C++ Redistributable não é necessário.** O Cítrica usa o runtime C++ que acompanha o Qt, tanto no pacote quanto na instalação por `pip`.
+- **Windows 11 ARM64:** o instalador e o portátil x64 rodam pela emulação do Windows. Com Python ARM64, `pip install .` usa o OpenCV 5, que não inclui o modelo de rostos, e um Pillow sem AVIF. **Ocultar rostos** e a saída AVIF não aparecem nesse caso.
+- **Python 3.12, 3.13 ou 3.14 de 64 bits** para executar pelo código-fonte. O Qt não publica pacotes para Python de 32 bits.
+
+Se algum pacote não carregar, `citrica --doctor` (ou `citrica-cli.exe --doctor`) e **Salvar diagnóstico para suporte** listam cada um com a versão ou o motivo da falha.
+
 ## Usar a roda
 
 1. No Explorer, comece a arrastar uma imagem e continue segurando o botão do mouse.

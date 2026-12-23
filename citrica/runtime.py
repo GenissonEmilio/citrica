@@ -1,5 +1,6 @@
 """Environment for system programs called by the portable application."""
 import configparser
+import contextlib
 import importlib
 import importlib.metadata
 import os
@@ -8,7 +9,6 @@ import shutil
 import subprocess
 import sys
 import threading
-from contextlib import contextmanager
 from pathlib import Path
 
 _spawn_lock = threading.RLock()
@@ -165,7 +165,9 @@ def package_report():
     report = {}
     for name, module in packages.items():
         try:
-            importlib.import_module(module)
+            # pdf2docx makes PyMuPDF print a deprecation notice; keep stdout for the JSON.
+            with contextlib.redirect_stdout(sys.stderr):
+                importlib.import_module(module)
         except Exception as error:
             report[name] = f'falha: {error}'
             continue
@@ -194,7 +196,7 @@ def external_environment():
     return env
 
 
-@contextmanager
+@contextlib.contextmanager
 def system_dll_search():
     """Do not pass PyInstaller's DLL search directory to external Windows apps."""
     with _spawn_lock:

@@ -15,7 +15,7 @@ O localizador prefere essa árvore. A variável `CITRICA_WINDOWS_ENGINES` permit
 
 ## Dois caminhos de preparação
 
-O preparador `packaging/prepare_windows_engines.py` serve ao **candidato funcional provisório**: extrai FFmpeg Gyan, LibreOffice MSI e Tesseract UB Mannheim, todos fixados por URL e SHA-256 em `windows-engines.lock.json`. A origem do FFmpeg é um fornecedor indicado pela [página oficial](https://ffmpeg.org/download.html); a do Tesseract aparece na [página UB Mannheim](https://github.com/UB-Mannheim/tesseract/wiki). A extração não executa o instalador Tesseract. O MSI é usado com `/a /qn`, sem instalar ou registrar o LibreOffice.
+O preparador `packaging/prepare_windows_engines.py` serve ao **candidato funcional provisório**: extrai FFmpeg Gyan, LibreOffice MSI e Tesseract UB Mannheim, todos fixados por URL e SHA-256 em `windows-engines.lock.json`. A origem do FFmpeg é um fornecedor indicado pela [página oficial](https://ffmpeg.org/download.html); a do Tesseract aparece na [página UB Mannheim](https://github.com/UB-Mannheim/tesseract/wiki). Quando uma versão sai da página de downloads atuais, `fallback_url` aponta para o arquivo oficial do mesmo projeto; o SHA-256 continua o mesmo. A extração não executa o instalador Tesseract. O MSI é usado com `/a /qn`, sem instalar ou registrar o LibreOffice.
 
 Esse caminho está marcado `provisional-vendor-binaries` em `engines.json`. Preservar a licença principal de um binário GPL não basta para estabelecer suas fontes correspondentes: o Gyan liga várias bibliotecas estaticamente, e o instalador UB traz DLLs de outros projetos. O pacote provisório não deve ser promovido a distribuição pública com uma alegação de conformidade completa.
 

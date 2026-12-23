@@ -11,13 +11,13 @@ requires-python = ">=3.12"
 license = "AGPL-3.0-or-later"
 authors = [{name = "GenissonEmilio"}]
 dependencies = [
-  # Qt 6.12 is the last series that runs on Windows 10. Before 6.10 the wheels carried a
-  # Visual C++ runtime older than the one PyMuPDF and zxing-cpp are compiled for.
-  "PySide6-Essentials>=6.10,<6.13", "PySide6-Addons>=6.10,<6.13", "Pillow>=11,<13", "pillow-heif>=0.22,<2",
-  "pypdf>=5,<7", "PyMuPDF>=1.25,<2",
+  # Qt 6.12 is the last series that runs on Windows 10.
+  "PySide6-Essentials>=6.8,<6.13", "PySide6-Addons>=6.8,<6.13", "Pillow>=11,<13", "pillow-heif>=0.22,<2",
+  # pdf2docx still imports the "fitz" name, which PyMuPDF announces it will remove.
+  "pypdf>=5,<7", "PyMuPDF>=1.26.7,<1.29",
   "zxing-cpp>=3.1,<4",
-  # OpenCV only publishes Windows ARM64 wheels from 5.1 on. That series dropped the Haar
-  # detector, so face redaction is unavailable there; everything else uses the same API.
+  # OpenCV only publishes Windows ARM64 wheels from 5.1 on. That series has no Haar
+  # detector, so face redaction is unavailable there.
   "opencv-python-headless>=4.10,<5; sys_platform != 'win32' or platform_machine != 'ARM64'",
   "opencv-python-headless>=5.1,<6; sys_platform == 'win32' and platform_machine == 'ARM64'",
   "python-docx>=1.2,<2", "pdf2docx>=0.5.13,<0.6",
