@@ -26,9 +26,11 @@ AUDIO = {"mp3", "wav", "flac", "ogg", "opus", "m4a", "aac", "aiff", "wma", "mka"
 DOC = {"doc", "docx", "odt", "rtf", "txt"}
 SHEET = {"xls", "xlsx", "ods", "csv", "tsv"}
 SLIDES = {"ppt", "pptx", "odp"}
+GCODE = {"gcode", "gco", "g"}
 LABELS = {"image": "Imagens", "video": "Vídeo", "audio": "Áudio", "pdf": "PDF",
           "document": "Documentos", "sheet": "Planilhas", "slides": "Apresentações",
-          "subtitle": "Legendas", "archive": "Arquivos compactados", "unknown": "Não compatível"}
+          "subtitle": "Legendas", "archive": "Arquivos compactados", "gcode": "G-code de impressão 3D",
+          "unknown": "Não compatível"}
 
 
 class ConversionError(Exception):
@@ -61,9 +63,11 @@ def family(path: Path) -> str:
     ext = path.suffix.lower().lstrip(".")
     if path.name.lower().endswith((".tar.gz", ".tgz", ".tar", ".zip")):
         return "archive"
+    if path.name.lower().endswith(".gcode.3mf"):  # Plate sliced by Bambu Studio or OrcaSlicer.
+        return "gcode"
     for exts, name in [(IMAGE, "image"), (VIDEO, "video"), (AUDIO, "audio"),
                        (DOC, "document"), (SHEET, "sheet"), (SLIDES, "slides"),
-                       ({"pdf"}, "pdf"), ({"srt", "vtt"}, "subtitle")]:
+                       (GCODE, "gcode"), ({"pdf"}, "pdf"), ({"srt", "vtt"}, "subtitle")]:
         if ext in exts:
             return name
     return "unknown"
@@ -93,6 +97,8 @@ def formats(path: Path) -> list[str]:
         return ["srt", "vtt", "txt"]
     if kind == "archive":
         return ["zip", "tar", "tar.gz"]
+    if kind == "gcode":
+        return ["stl"]
     if kind in {"document", "sheet", "slides"}:
         if dependencies()["libreoffice"]:
             return {"document": ["pdf", "docx", "odt", "txt"], "sheet": ["pdf", "xlsx", "ods", "csv"],
@@ -331,6 +337,14 @@ def _document(source: Path, target: Path, cancel: threading.Event):
         shutil.copyfile(result, target)
 
 
+def _gcode(source: Path, target: Path, cancel: threading.Event) -> list[Path]:
+    # Long prints take a while in native code: a child process can be cancelled
+    # at any point and keeps the interface responsive.
+    from citrica.desktop import backend_command
+    run_process([*backend_command(), "--internal-gcode-stl", str(source), str(target)], cancel)
+    return sorted(target.parent.glob("*.stl"))
+
+
 TIMING = re.compile(r"(?m)^(\d{1,2}:\d{2}(?::\d{2})?[,.]\d{3})\s+-->\s+"
                     r"(\d{1,2}:\d{2}(?::\d{2})?[,.]\d{3})[^\n]*\n")
 
@@ -427,7 +441,8 @@ def convert(source: Path, fmt: str, output_dir: Path | None = None, opts: Option
         raise ConversionError(f"Conversão para {fmt!r} não disponível para {source.name}.")
     destination = (output_dir or source.parent).expanduser().resolve()
     destination.mkdir(parents=True, exist_ok=True)
-    stem = source.name[:-7] if source.name.lower().endswith(".tar.gz") else source.stem
+    stem = next((source.name[:-len(end)] for end in (".tar.gz", ".gcode.3mf")
+                 if source.name.lower().endswith(end)), source.stem)
     try:
         with tempfile.TemporaryDirectory(prefix=".citrica-", dir=destination) as directory:
             target = Path(directory) / f"{stem}.{fmt}"
@@ -445,6 +460,8 @@ def convert(source: Path, fmt: str, output_dir: Path | None = None, opts: Option
                 _subtitle(source, target)
             elif kind == "archive":
                 _archive(source, target, cancel)
+            elif kind == "gcode":
+                staged = _gcode(source, target, cancel)
             check_cancel(cancel)
             if not staged or any(not item.is_file() or item.stat().st_size == 0 for item in staged):
                 raise ConversionError("A conversão não produziu um arquivo válido.")

@@ -39,6 +39,7 @@ FORMATS = {
     'pdf': ['png', 'jpg', 'docx', 'txt', 'pdf'],
     'subtitle': ['srt', 'vtt', 'txt'],
     'archive': ['zip', 'tar', 'tar.gz'],
+    'gcode': ['stl'],
 }
 INPUTS = {
     'image': ['jpg', 'jpeg', 'png', 'webp', 'tif', 'tiff', 'bmp', 'gif', 'avif', 'heic', 'heif'],
@@ -48,6 +49,7 @@ INPUTS = {
     'sheet': ['xls', 'xlsx', 'ods', 'csv', 'tsv'],
     'slides': ['ppt', 'pptx', 'odp'],
     'pdf': ['pdf'], 'subtitle': ['srt', 'vtt'], 'archive': ['zip', 'tar', 'tar.gz', 'tgz'],
+    'gcode': ['gcode', 'gco', 'g', 'gcode.3mf'],
 }
 MARKER = 'Citrica offline conversion matrix 1234'
 
@@ -173,6 +175,15 @@ def fixtures(root, ffmpeg, office, env):
             with tarfile.open(path, 'w:gz' if ext in ['tar.gz', 'tgz'] else 'w') as archive:
                 archive.add(document, arcname='document.txt')
         result.append(('archive', path))
+    block = Path(__file__).resolve().parents[1] / 'fixtures/block.gcode'
+    for ext in INPUTS['gcode']:
+        path = root / f'part.{ext}'
+        if ext == 'gcode.3mf':
+            with zipfile.ZipFile(path, 'w') as archive:
+                archive.write(block, 'Metadata/plate_1.gcode')
+        else:
+            path.write_bytes(block.read_bytes())
+        result.append(('gcode', path))
     return result
 
 
@@ -255,6 +266,10 @@ def verify(executable, report, *, require_bundle=True):
                 elif fmt in ['png', 'jpg', 'webp', 'avif', 'heic', 'tiff', 'bmp', 'gif']:
                     with Image.open(outputs[0]) as content:
                         content.verify()
+                elif fmt == 'stl':
+                    model = outputs[0].read_bytes()
+                    triangles = int.from_bytes(model[80:84], 'little')
+                    assert triangles and len(model) == 84 + 50 * triangles
                 cases.append({'input': source.suffix.lstrip('.'), 'family': kind, 'output': fmt,
                               'files': len(outputs), 'success': True})
             assert hashlib.sha256(source.read_bytes()).hexdigest() == before, source

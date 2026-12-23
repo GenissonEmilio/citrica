@@ -19,6 +19,7 @@ def main():
     parser.add_argument("--version", action="version", version=f"Cítrica {__version__}")
     parser.add_argument("--to", metavar="FORMATO", help="converte sem abrir a interface")
     parser.add_argument('--internal-pdf-docx', nargs=2, type=Path, help=argparse.SUPPRESS)
+    parser.add_argument('--internal-gcode-stl', nargs=2, type=Path, help=argparse.SUPPRESS)
     parser.add_argument('--internal-explorer-selection', type=int, help=argparse.SUPPRESS)
     parser.add_argument("--output", type=Path, help="pasta de saída; padrão: junto ao original")
     parser.add_argument("--quality", type=int, default=85)
@@ -91,10 +92,14 @@ def main():
             print(path)
         return 0
     from citrica.core import Options, common_formats, convert, dependencies, merge_pdfs
-    if args.internal_pdf_docx:
-        from citrica.documents import pdf_to_docx
+    if args.internal_pdf_docx or args.internal_gcode_stl:
         try:
-            pdf_to_docx(*args.internal_pdf_docx)
+            if args.internal_pdf_docx:
+                from citrica.documents import pdf_to_docx
+                pdf_to_docx(*args.internal_pdf_docx)
+            else:
+                from citrica.gcode import gcode_to_stl
+                gcode_to_stl(*args.internal_gcode_stl)
             return 0
         except Exception as error:
             print(str(error), file=sys.stderr)
