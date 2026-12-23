@@ -110,14 +110,14 @@ def test_several_images_become_one_pdf_and_every_row_shows_its_page(window, tmp_
     assert window.format_buttons['pdf'].accessibleName() == 'Converter para PDF único'
     window.format_buttons['pdf'].click()
     assert window.progress.maximum() == 0, 'One document has no countable steps'
-    spin(lambda: not window.running())
+    spin(lambda: window.reveal_button.isVisible())
     assert window.outputs == [tmp_path / 'imagens.pdf']
     assert window.status.text() == '3 imagens reunidas em imagens.pdf.'
     assert [window.rows[path].detail.text() for path in paths] == [
         '✓ Página 3 de imagens.pdf', '✓ Página 2 de imagens.pdf', '✓ Página 1 de imagens.pdf']
     paths[1].write_bytes(b'not an image')
     window.format_buttons['pdf'].click()
-    spin(lambda: not window.running())
+    spin(lambda: 'motivo' in window.status.text())
     assert window.status.text() == 'O PDF não foi criado. Veja o motivo na lista.'
     assert window.rows[paths[1]].detail.text() == \
         'O arquivo está danificado ou não é uma imagem. Nenhum PDF foi criado.'
@@ -163,7 +163,10 @@ def test_options_only_show_what_the_files_can_use(window, tmp_path):
     assert 'ualidade 40%' in window.options_summary.text() and tmp_path.name in window.options_summary.text()
 
 
-def test_window_fits_small_screens_without_clipping_choices(window, tmp_path):
+@pytest.mark.parametrize('scale', [1, 1.3])
+def test_window_fits_small_screens_without_clipping_choices(window, tmp_path, scale):
+    """Also with the wider fonts of other systems."""
+    window.setStyleSheet(f'QPushButton, QToolButton, QLabel {{ font-size: {round(13 * scale)}px; }}')
     window.set_files([picture(tmp_path, 'foto.png')])
     for width in (700, 1000, 1400):
         window.resize(width, 520)

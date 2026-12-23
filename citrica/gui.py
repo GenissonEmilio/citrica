@@ -323,11 +323,11 @@ class TileGrid(QWidget):
         self.tiles, self.minimum, self.tile_height = tiles, minimum, height
         for tile in tiles:
             tile.setParent(self)
-        self.setMinimumWidth(2 * minimum + self.GAP)
+        self.setMinimumWidth(minimum)
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        columns = max(2, min(5, (self.width() + self.GAP) // (self.minimum + self.GAP)))
+        columns = max(1, min(5, (self.width() + self.GAP) // (self.minimum + self.GAP)))
         width = (self.width() - self.GAP * (columns - 1)) // columns
         for index, tile in enumerate(self.tiles):
             tile.setGeometry(index % columns * (width + self.GAP),
@@ -454,8 +454,9 @@ class MainWindow(QMainWindow):
         self.selection = label('', 'heading')
         top.addWidget(self.selection)
         self.total = label('', 'muted')
-        top.addWidget(self.total)
-        top.addStretch()
+        # With wide system fonts the size gives way before the format tiles do.
+        self.total.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        top.addWidget(self.total, 1)
         self.add_button = button('Adicionar', self.browse, 'quiet')
         top.addWidget(self.add_button)
         self.clear_button = button('Limpar', self.clear_files, 'quiet')
