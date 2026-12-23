@@ -31,11 +31,11 @@ FORMAT_HINTS = {
     'webm': 'para sites', 'mkv': 'para guardar', 'mov': 'Apple', 'mp3': 'abre em tudo', 'wav': 'sem compressão',
     'flac': 'sem perda', 'ogg': 'aberto', 'opus': 'bem leve', 'm4a': 'Apple', 'aiff': 'sem compressão',
     'srt': 'legenda comum', 'vtt': 'legenda para web', 'zip': 'abre em tudo', 'tar': 'sem compressão',
-    'tar.gz': 'comum no Linux',
+    'tar.gz': 'comum no Linux', 'stl': 'modelo 3D',
 }
 VIDEO_HINTS = {'gif': 'animação curta', 'mp3': 'só o áudio', 'wav': 'só o áudio'}
 FAMILY_ICONS = {'image': 'background', 'video': 'video', 'audio': 'normalize', 'archive': 'archive',
-                'sheet': 'sheet'}
+                'sheet': 'sheet', 'gcode': 'model'}
 # Above this, one widget per file would cost more than the list helps.
 MAX_ROWS = 200
 
@@ -288,7 +288,7 @@ class DropZone(QFrame):
         layout.addSpacing(8)
         self.title = label('Solte seus arquivos aqui', 'title')
         layout.addWidget(self.title, 0, Qt.AlignmentFlag.AlignHCenter)
-        layout.addWidget(label('Imagens, vídeos, áudios, PDF, documentos, legendas e arquivos compactados.', 'muted'),
+        layout.addWidget(label('Imagens, vídeos, áudios, PDF, documentos, G-code, legendas e arquivos compactados.', 'muted'),
                          0, Qt.AlignmentFlag.AlignHCenter)
         layout.addSpacing(8)
         self.browse_button = button('Escolher arquivos', browse, 'primary')

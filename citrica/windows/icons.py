@@ -98,6 +98,8 @@ _SHAPES = {
                 ('M', 10, 12), ('L', 14, 12)],
     'sheet': [('R', 3, 4, 18, 16), ('M', 3, 10), ('L', 21, 10), ('M', 3, 15), ('L', 21, 15),
               ('M', 9, 4), ('L', 9, 20)],
+    'model': [('M', 12, 2.5), ('L', 20, 7), ('L', 20, 17), ('L', 12, 21.5), ('L', 4, 17), ('L', 4, 7),
+              ('L', 12, 2.5), ('M', 4, 7), ('L', 12, 11.5), ('L', 20, 7), ('M', 12, 11.5), ('L', 12, 21.5)],
 }
 _ALIASES = {'edit_metadata': 'annotate', 'images_pdf': 'document', 'copy_path': 'join_media'}
 ICON_NAMES = frozenset(_SHAPES) | frozenset(_ALIASES)
