@@ -30,7 +30,7 @@ from pillow_heif import register_heif_opener
 register_heif_opener()
 
 FORMATS = {
-    'image': ['png', 'jpg', 'webp', 'avif', 'heic', 'tiff', 'bmp', 'gif', 'pdf'],
+    'image': ['png', 'jpg', 'webp', 'avif', 'heic', 'tiff', 'pdf', 'bmp', 'gif'],
     'video': ['mp4', 'webm', 'mkv', 'mov', 'gif', 'mp3', 'wav'],
     'audio': ['mp3', 'wav', 'flac', 'ogg', 'opus', 'm4a', 'aiff'],
     'document': ['pdf', 'docx', 'odt', 'txt'],

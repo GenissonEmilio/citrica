@@ -21,7 +21,7 @@ from PySide6.QtWidgets import (
 from citrica import __version__
 from citrica.appearance import WheelAppearancePicker
 from citrica.companion import Shelf, ToolDialog, file_action
-from citrica.core import convert, dependencies
+from citrica.core import Options, batch, dependencies, joins_images
 from citrica.desktop import request
 from citrica.gui import ICON, STYLE
 from citrica.windows import config, package
@@ -341,8 +341,23 @@ class Desktop(QObject):
     def toggle(self):
         if self.active or self.armed:
             self.hide_wheel()
-        else:
-            self.show_wheel([])
+            return
+        window = self.native.foreground()
+        self.show_wheel([])
+        if self.active:
+            self.load_selection(window)
+
+    def load_selection(self, hwnd):
+        """Fill the wheel just opened by the shortcut with the files selected in that Explorer window."""
+        from citrica.windows.explorer import preview_files
+        token = self.generation
+        def done(paths):
+            # A drag, a pick or a dismissal in the meantime owns the wheel.
+            if paths and token == self.generation and self.active and not self.dragging:
+                self.show_wheel(paths)
+        def failed(error):
+            logging.getLogger('citrica').info('Seleção do Explorer indisponível: %s', error)
+        self.job(lambda _cancel: preview_files(hwnd), done, failed)
 
     def show_wheel(self, paths, mode='convert', dragging=False, verified=True):
         if self.busy or self._quitting:
@@ -562,11 +577,11 @@ class Desktop(QObject):
         self.notify('Cítrica', f"Convertendo {len(paths)} arquivo(s) para {item['label']}…")
         def work(cancel):
             outputs, errors = [], []
-            for path in paths:
-                try:
-                    outputs.extend(convert(path, item['id'], cancel=cancel))
-                except Exception as error:
-                    errors.append(f'{path.name}: {error}')
+            def progress(source, results, error):
+                outputs.extend(results)
+                if error:
+                    errors.append(f'{source.name}: {error}')
+            batch(paths, item['id'], None, Options(), cancel, progress)
             return {'outputs': outputs, 'errors': errors}
         def done(result):
             self.busy = False
@@ -574,6 +589,8 @@ class Desktop(QObject):
             self.counts['errors'] += len(result['errors'])
             self.notify('Cítrica · falha' if result['errors'] else 'Cítrica · concluído',
                         '\n'.join(result['errors']) if result['errors'] else
+                        f"{len(paths)} imagens reunidas em {result['outputs'][0].name}, junto ao original."
+                        if joins_images(paths, item['id']) else
                         f"{len(result['outputs'])} arquivo(s) salvo(s) junto ao original.")
         def failed(error):
             self.busy = False
