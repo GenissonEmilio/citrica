@@ -20,7 +20,8 @@ DefaultGroupName=Cítrica
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
-MinVersion=10.0
+; Qt 6.12 does not start on Windows 10 before version 1809.
+MinVersion=10.0.17763
 OutputBaseFilename=citrica-{#AppVersion}-windows-x86_64-setup
 SetupIconFile=..\build\windows-package\citrica.ico
 UninstallDisplayIcon={app}\Citrica.exe

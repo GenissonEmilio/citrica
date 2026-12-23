@@ -1,0 +1,45 @@
+name: Compatibilidade dos pacotes no Windows
+on:
+  pull_request:
+    paths:
+      - pyproject.toml
+      - requirements.lock
+      - citrica/__init__.py
+      - citrica/runtime.py
+      - tests/windows/package_compat.py
+      - .github/workflows/windows-compat.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # ci.yml installs requirements.lock on Windows x64 with Python 3.12 only. This job
+  # installs what pip resolves today for each supported Windows and Python.
+  source:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025, windows-11-arm]
+        python: ['3.12', '3.13', '3.14']
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Instalar somente com pacotes prontos, sem compilar
+        run: python -m pip install --only-binary ":all:" --no-binary citrica ".[dev]"
+      - name: Conferir as versões fixadas para este Windows
+        run: python -m pip install --dry-run --only-binary ":all:" -r requirements.lock
+      - name: Carregar cada pacote e converter
+        run: python tests/windows/package_compat.py
+      - name: Repetir sem o Visual C++ Redistributable
+        run: python tests/windows/package_compat.py --hide-system-runtime
+      - name: Testes do motor e da interface
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python -m pytest -q

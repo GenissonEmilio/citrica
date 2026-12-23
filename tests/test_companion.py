@@ -2,6 +2,7 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 from unittest.mock import patch
 
@@ -63,11 +64,10 @@ def test_visual_crop_to_saved_output(tmp_path):
     rect = list(map(int, dialog.fields['rect'].text().split(',')))
     assert rect[2] > 0 and rect[3] > 0
     QTest.mouseClick(dialog.buttons.button(QDialogButtonBox.StandardButton.Apply), Qt.MouseButton.LeftButton)
-    for _ in range(150):
-        app.processEvents()
+    # The first export on a cold Windows runner can take longer than three seconds.
+    deadline = time.monotonic() + 30
+    while not (dialog.worker and dialog.worker.isFinished()) and time.monotonic() < deadline:
         QTest.qWait(20)
-        if dialog.worker and dialog.worker.isFinished():
-            break
     app.processEvents()
     result = next(tmp_path.glob('photo-crop*.png'))
     assert Image.open(result).size == tuple(rect[2:])
@@ -129,7 +129,6 @@ def test_desktop_conversion_stops_cleanly_on_terminate(tmp_path):
     """The notification's Cancelar sends SIGTERM to the backend process."""
     import json
     import signal
-    import time
     source = tmp_path / 'video.mp4'
     subprocess.run(['ffmpeg', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=1280x720:rate=30:duration=60',
                     '-c:v', 'libx264', '-preset', 'ultrafast', str(source)], check=True)

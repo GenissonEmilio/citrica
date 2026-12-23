@@ -24,6 +24,7 @@ from citrica.core import Options, batch, dependencies, joins_images
 from citrica.desktop import request
 from citrica.feedback import ProgressCard, result_title
 from citrica.gui import MainWindow
+from citrica.runtime import package_report
 from citrica.settings_ui import ShortcutField, card, gesture_card, scroll_page, settings_frame
 from citrica.style import ICON, apply_style
 from citrica.windows import config, package
@@ -171,7 +172,8 @@ class Settings(QDialog):
                                               str(Path.home() / 'citrica-diagnostico.json'), 'JSON (*.json)')
         if name:
             data = {'version': __version__, 'platform': platform.platform(),
-                    'dependencies': dependencies(), 'desktop': self.desktop.status(),
+                    'dependencies': dependencies(), 'packages': package_report(),
+                    'desktop': self.desktop.status(),
                     'preferences': self.desktop.settings}
             data['desktop'].pop('paths', None)
             Path(name).write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding='utf-8')

@@ -102,8 +102,8 @@ def main():
     if args.doctor:
         import importlib.util
         import platform
-        from citrica.runtime import localsend_command
-        from citrica.vision import text_available
+        from citrica.runtime import localsend_command, package_report
+        from citrica.vision import faces_available, text_available
         if sys.platform == 'win32':
             from citrica.windows.ipc import send
             state = send({'op': 'status'}) or {'platform': 'windows', 'active': False}
@@ -112,7 +112,8 @@ def main():
             state = extension_status()
         print(json.dumps({"version": __version__, "platform": platform.platform(),
                           "dependencies": dependencies(),
-                          "tools": {"faces": importlib.util.find_spec('cv2') is not None,
+                          "packages": package_report(),
+                          "tools": {"faces": faces_available(),
                                     "text": text_available(),
                                     "qr": importlib.util.find_spec('zxingcpp') is not None,
                                     "share": localsend_command() is not None},

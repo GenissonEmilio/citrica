@@ -16,6 +16,7 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 from citrica.gui import STYLE, MainWindow
+from citrica.vision import faces_available
 from citrica.windows import config
 from citrica.windows.app import Desktop
 from citrica.windows.wheel import CENTER, LABEL_RADIUS, MODE_BAR, SIZE, hit_test, mode_at, offered_paths
@@ -194,7 +195,7 @@ def test_windows_tools_actions_pages_keyboard_and_conflict(desktop, tmp_path):
     desktop.release()
     QTest.qWait(300)
     assert desktop.active and desktop.paths == [source]
-    assert any(i['id'] == 'redact_faces' for i in desktop.wheel.items)
+    assert any(i['id'] == 'redact_faces' for i in desktop.wheel.items) == faces_available()
     desktop.drag_mode('actions')
     copy = next(i for i in desktop.wheel.items if i['id'] == 'copy_path')
     desktop.apply(copy)

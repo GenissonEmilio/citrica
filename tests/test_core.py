@@ -7,7 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
-from PIL import Image
+from PIL import Image, features
 from pypdf import PdfReader, PdfWriter
 
 from citrica.core import (
@@ -32,6 +32,8 @@ def digest(path):
 
 @pytest.mark.parametrize("fmt", ["png", "jpg", "webp", "tiff", "bmp", "gif", "avif", "heic", "pdf"])
 def test_image_formats_and_original_preserved(image, fmt):
+    if fmt == "avif" and not features.check("avif"):
+        pytest.skip("Pillow sem AVIF (Windows ARM64)")
     original = digest(image)
     output = convert(image, fmt, opts=Options(max_width=80))[0]
     assert output != image
