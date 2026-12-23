@@ -19,7 +19,7 @@ from pathlib import Path
 RUNTIME = ['msvcp140.dll', 'msvcp140_1.dll', 'msvcp140_2.dll', 'msvcp140_atomic_wait.dll',
            'msvcp140_codecvt_ids.dll', 'concrt140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll']
 MODULES = ['PIL._imaging', 'PIL._webp', 'pillow_heif', 'pypdf', 'pymupdf', 'zxingcpp', 'numpy',
-           'cv2', 'lxml.etree', 'docx', 'pdf2docx', 'pythoncom', 'win32com.client', 'PySide6.QtCore',
+           'cv2', 'manifold3d', 'lxml.etree', 'docx', 'pdf2docx', 'pythoncom', 'win32com.client', 'PySide6.QtCore',
            'PySide6.QtWidgets', 'PySide6.QtNetwork', 'PySide6.QtSvg', 'PySide6.QtMultimedia',
            'PySide6.QtMultimediaWidgets']
 
@@ -66,8 +66,10 @@ def check(app):
                 result = run([sys.executable, '-c', code], env, folder)
                 report[f'import {name}'] = 'ok' if result.returncode == 0 else last_line(result)
         (folder / 'texto.txt').write_text('Citrica ação de compatibilidade', encoding='utf-8')
+        block = Path(__file__).resolve().parents[1] / 'fixtures/block.gcode'
+        (folder / 'bloco.gcode').write_bytes(block.read_bytes())
         steps = [('texto.txt', 'docx'), ('texto.docx', 'pdf'), ('texto.pdf', 'png'), ('texto.pdf', 'txt'),
-                 ('texto-p001.png', 'heic'), ('texto-p001.png', 'jpg')]
+                 ('texto-p001.png', 'heic'), ('texto-p001.png', 'jpg'), ('bloco.gcode', 'stl')]
         # Pillow's Windows ARM64 wheel has no AVIF codec, so Cítrica does not offer it there.
         if app[0] != sys.executable or platform.machine() != 'ARM64':
             steps.append(('texto-p001.png', 'avif'))
