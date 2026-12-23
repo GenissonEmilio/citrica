@@ -54,6 +54,12 @@ def verify(executable: Path):
             output = Path(proc.stdout.strip())
             text = PdfReader(output).pages[0].extract_text() if fmt == 'pdf' else output.read_text(encoding='utf-8')
             assert 'Citrica PDF to editable DOCX' in text
+        gcode = root / 'peça.gcode'
+        gcode.write_bytes((Path(__file__).resolve().parents[1] / 'tests/fixtures/block.gcode').read_bytes())
+        result = subprocess.run([str(executable), str(gcode), '--to', 'stl'],
+                                check=True, capture_output=True, text=True, encoding='utf-8')
+        model = Path(result.stdout.strip()).read_bytes()
+        assert len(model) == 84 + 50 * int.from_bytes(model[80:84], 'little') and len(model) > 84
         face = root / 'face.png'
         fixture = Path(__file__).resolve().parents[1] / 'tests/fixtures/astronaut.png'
         face.write_bytes(fixture.read_bytes())
@@ -93,4 +99,5 @@ def verify(executable: Path):
         print('Binário empacotado: FFmpeg/ffprobe e LibreOffice externos verificados quando instalados.')
         print('Binário empacotado: detecção local de rostos/texto e ferramentas verificadas.')
         print("Binário empacotado: JPG, HEIC, AVIF, PDF e renderização multipágina verificados.")
+        print('Binário empacotado: G-code→STL verificado.')
         print('Binário empacotado: PDF→DOCX editável e DOCX→PDF/TXT sem LibreOffice verificados.')

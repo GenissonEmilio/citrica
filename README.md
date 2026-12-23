@@ -137,9 +137,12 @@ O tamanho alvo publica somente resultados que respeitam o limite solicitado; se 
 | XLS/XLSX, ODS, CSV, TSV | PDF, XLSX, ODS, CSV | LibreOffice |
 | PPT/PPTX, ODP | PDF, PPTX, ODP | LibreOffice |
 | SRT, VTT | SRT, VTT, TXT | Interno |
+| G-code de impressão 3D (GCODE, GCO, G, GCODE.3MF) | STL | Interno, com Manifold e OpenCV |
 | ZIP, TAR, TAR.GZ, TGZ | ZIP, TAR, TAR.GZ | Python |
 
 Saídas são publicadas atomicamente, junto ao original por padrão; nomes repetidos recebem sufixos. Imagens animadas/multipágina são recusadas para evitar perda de quadros. SVG, RAR, Pages, EPUB e PDF→XLSX/PPTX não estão implementados. PDF→DOCX preserva texto/tabelas/imagens conforme o layout; PDFs escaneados mantêm as páginas como imagens, sem OCR automático. O motor básico de DOCX→PDF preserva conteúdo e pode alterar layouts avançados; LibreOffice é recomendado nesses casos e continua necessário para DOC/ODT/RTF, planilhas e apresentações; a limpeza de metadados não cobre documentos Office. Legendas preservam texto e tempos básicos, sem estilos específicos. Arquivos compactados são reempacotados, sem extração pública; links, nomes inseguros e entradas duplicadas são recusados (10.000 entradas / 2 GiB descompactados).
+
+**G-code para STL:** o G-code guarda só o caminho do bico, não o modelo. O Cítrica reconstrói a peça camada por camada: o contorno segue as linhas impressas, o preenchimento interno vira sólido e furos, folgas e cavidades continuam abertos. Suportes, saia, borda, raft, torre de purga e linhas de limpeza ficam de fora quando o fatiador identifica essas partes (PrusaSlicer, OrcaSlicer, Bambu Studio, Cura e similares). Sem essa identificação, cavidades totalmente fechadas também saem preenchidas. O STL é uma malha fechada, em milímetros, pronta para fatiar de novo, mas mantém os degraus das camadas; o que não foi impresso não pode ser recuperado. Peças em modo vaso saem como a casca impressa. Projetos `.gcode.3mf` geram um STL por placa. G-code de CNC/laser e o formato binário `.bgcode` não são aceitos.
 
 ## Terminal e desenvolvimento
 
@@ -152,6 +155,7 @@ citrica video.mov --to mp4
 citrica foto.png --formats
 citrica --wheel foto.png
 citrica --tool crop foto.png
+citrica suporte.gcode --to stl
 ~~~
 
 Python 3.12 ou superior:

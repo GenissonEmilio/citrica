@@ -36,6 +36,16 @@ No Linux, o pacote inclui a biblioteca Tesseract da distribuição de build, sua
 
 O metadado completo dos wheels OpenCV, NumPy e zxing-cpp é copiado para _internal, incluindo seus avisos de terceiros. A imagem NASA astronaut.png é somente um fixture de testes e não faz parte do aplicativo; a origem está em tests/fixtures/README.md. qrcode é uma dependência exclusiva dos testes (BSD-3-Clause), sem uso no executável.
 
+## G-code para STL
+
+| Dependência | Licença / origem |
+| --- | --- |
+| Manifold (manifold3d) | Apache-2.0; https://github.com/elalish/manifold |
+| Clipper2, incluída no Manifold | BSL-1.0; https://github.com/AngusJohnson/Clipper2 |
+| oneTBB, incluída no Manifold | Apache-2.0; https://github.com/uxlfoundation/oneTBB |
+
+O wheel oficial do Manifold une os contornos e as camadas da peça em uma malha fechada. Seus avisos acompanham os metadados em `_internal`; o texto da Apache-2.0 está em `licenses/`. A leitura do G-code e a reconstrução das camadas são código próprio do Cítrica.
+
 ## Documentos e integração Windows (0.5.0)
 
 PDF→DOCX utiliza pdf2docx 0.5.13 (MIT), PyMuPDF e python-docx 1.2.0 (MIT). O projeto upstream pdf2docx informa que não recebe manutenção ativa da Artifex; a versão é fixada e validada pelos testes de conversão do Cítrica. FontTools (MIT), lxml/libxml2/libxslt (BSD/MIT), fire (Apache-2.0), termcolor (MIT) e typing_extensions (PSF) acompanham seus metadados/avisos no pacote. Textos de licença também estão em `licenses/`.

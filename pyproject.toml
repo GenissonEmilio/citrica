@@ -16,6 +16,7 @@ dependencies = [
   "zxing-cpp>=3.1,<4",
   "opencv-python-headless>=4.10,<5",
   "python-docx>=1.2,<2", "pdf2docx>=0.5.13,<0.6",
+  "manifold3d>=4.0,<5",
   "pywin32>=312; sys_platform == 'win32'",
 ]
 
