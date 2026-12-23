@@ -49,8 +49,8 @@ def main():
         assert left >= 0 and top >= 0 and left + width <= 1280 and top + height <= 800, window
         (STATE / 'settings-window-layout.json').write_text(json.dumps(window))
         call('Test', 'Screenshot', str(STATE / 'settings-before-save.png'))
-        click(window, 350, 142)  # Global-shortcut input on the General tab.
-        click(window, 350, 142)  # The first press may activate a newly mapped Wayland surface.
+        click(window, 358, 343)  # Global-shortcut input on the General tab.
+        click(window, 358, 343)  # The first press may activate a newly mapped Wayland surface.
         step('Key', 65507, 'true')
         step('Key', 97, 'true')
         step('Key', 97, 'false')
@@ -60,9 +60,10 @@ def main():
             call('Test', 'Key', ord(char), 'false')
             time.sleep(.05)
         call('Test', 'Screenshot', str(STATE / 'settings-shortcut-typed.png'))
-        click(window, 190, 64)  # Personalizar a roda.
-        click(window, 293, 236)  # Aquarela, second preview card.
-        click(window, 151, 668)  # Salvar atalho e preferências.
+        click(window, 222, 76)  # Personalizar a roda.
+        click(window, 287, 248)  # Aquarela, second preview card.
+        click(window, 492, 663)  # Salvar atalho e preferências.
+        call('Test', 'Screenshot', str(STATE / 'settings-after-save.png'))
         wait_for(lambda s: s['shortcut'] == ['<Super>F8'] and s['wheelTheme'] == 'watercolor')
         assert stored('toggle-wheel') == "['<Super>F8']"
         assert stored('wheel-theme') == "'watercolor'"
@@ -77,9 +78,9 @@ def main():
         settings_window()
         step('PlaceWindow', TITLE, 200, 40)
         window = settings_window()
-        click(window, 190, 64)
+        click(window, 222, 76)
         call('Test', 'Screenshot', str(STATE / 'settings-theme-reloaded.png'))
-        click(window, 438, 668)  # Salvar e testar roda.
+        click(window, 328, 663)  # Salvar e testar roda.
         themed = wait_for(lambda s: s['visible'] and (s.get('motion') or {}).get('settled'))
         assert themed['shortcut'] == ['<Super>F8'] and themed['wheelTheme'] == 'watercolor'
         assert themed['motion']['theme'] == 'watercolor' and themed['paths'] == []

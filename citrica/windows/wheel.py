@@ -8,11 +8,14 @@ from PySide6.QtCore import QEasingCurve, QPointF, QRectF, Qt, QVariantAnimation,
 from PySide6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import QWidget
 
+from citrica.feedback import human_size
 from citrica.windows.icons import draw_icon
 from citrica.wheel_themes import get_theme
 
 SIZE, CENTER, INNER, OUTER, LABEL_RADIUS = 380, 190, 66, 170, 122
 TAU = math.tau
+MODES = (('convert', 'Converter'), ('tools', 'Ferramentas'), ('actions', 'Ações'))
+MODE_BAR = QRectF(28, SIZE - 4, SIZE - 56, 30)
 QA = logging.getLogger('citrica.qa')
 
 
@@ -21,6 +24,14 @@ def hit_test(x, y, count):
         return -1
     angle = (math.atan2(y - CENTER, x - CENTER) + math.pi / 2) % TAU
     return math.floor(angle / TAU * count + .5) % count
+
+
+def mode_at(x, y):
+    """The mode tab below the ring at this point, or None."""
+    if not MODE_BAR.contains(QPointF(x, y)):
+        return None
+    index = int((x - MODE_BAR.left()) / MODE_BAR.width() * len(MODES))
+    return MODES[min(index, len(MODES) - 1)][0]
 
 
 def offered_paths(mime):
@@ -110,6 +121,7 @@ class Wheel(QWidget):
     pickFiles = Signal()
     dropped = Signal(object, object)
     offerObserved = Signal(object)
+    modeChosen = Signal(str)
 
     def __init__(self, animations=lambda: True):
         super().__init__(None, Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint |
@@ -124,6 +136,7 @@ class Wheel(QWidget):
         self.animations = animations
         self.theme = get_theme()
         self.items, self.paths, self.info = [], [], None
+        self.mode, self.modes = 'convert', ()
         self.selected, self.progress, self._hover_value = -1, 1., {}
         self._closing, self._closing_frame = False, None
         self.probing = False
@@ -182,6 +195,7 @@ class Wheel(QWidget):
     def clear(self):
         self._hover.stop()
         self.items, self.paths, self.info = [], [], None
+        self.mode, self.modes = 'convert', ()
         self._preview = QPixmap()
         self.selected, self._hover_value, self._geometry = -1, {}, []
         self._keyboard_point = None
@@ -211,8 +225,10 @@ class Wheel(QWidget):
         self._motion.setEasingCurve(QEasingCurve.Type.OutQuad)
         self._motion.start()
 
-    def set_palette(self, paths, items, info):
+    def set_palette(self, paths, items, info, mode='convert', modes=()):
+        """``modes`` names the tabs that have something to offer for these files."""
         self.paths, self.items, self.info = list(paths), list(items), info
+        self.mode, self.modes = mode, tuple(modes)
         self._preview = QPixmap(info['preview']) if info and info.get('preview') else QPixmap()
         self.selected, self._hover_value = -1, {}
         self._geometry = [sector_path(i, len(items)) for i in range(len(items))]
@@ -259,6 +275,13 @@ class Wheel(QWidget):
                      (self.selected + (-1 if key == 'Left' else 1)) % n)
             self.select(index)
             self._keyboard_point = global_point
+        elif self.modes and key in {'Up', 'Down'}:
+            index = self.modes.index(self.mode) if self.mode in self.modes else 0
+            self.choose_mode(self.modes[(index + (-1 if key == 'Up' else 1)) % len(self.modes)])
+
+    def choose_mode(self, mode):
+        if mode in self.modes and mode != self.mode:
+            self.modeChosen.emit(mode)
 
     def paintEvent(self, _event):
         painter = QPainter(self)
@@ -347,8 +370,9 @@ class Wheel(QWidget):
                 painter.drawPixmap(QRectF(CENTER-32, CENTER-38, 64, 64), preview, QRectF(preview.rect()))
             else:
                 draw_icon(painter, 'document', QRectF(CENTER-22, CENTER-35, 44, 44), color(theme.icon))
-            size = self.info.get('bytes', 0)
-            text = f'{size / 1024:.1f} KB' if size >= 1024 else f'{size} bytes'
+            text = human_size(self.info.get('bytes', 0))
+            if self.info.get('count', 1) > 1:
+                text = f"{self.info['label']} · {text}"
         else:
             draw_icon(painter, 'add', QRectF(CENTER-20, CENTER-31, 40, 40), color(theme.icon))
             text = 'Arraste um arquivo'
@@ -371,6 +395,30 @@ class Wheel(QWidget):
             painter.drawRoundedRect(hint, 14, 14)
             painter.setPen(color(theme.pill_text))
             painter.drawText(hint, Qt.AlignmentFlag.AlignCenter, 'Solte um arquivo aqui · Esc para fechar')
+        elif self.modes:
+            self._paint_modes(painter, color)
+
+    def _paint_modes(self, painter, color):
+        theme = self.theme
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(color(theme.pill))
+        painter.drawRoundedRect(MODE_BAR, 15, 15)
+        width = MODE_BAR.width() / len(MODES)
+        for index, (mode, title) in enumerate(MODES):
+            tab = QRectF(MODE_BAR.left() + index * width, MODE_BAR.top(), width, MODE_BAR.height()).adjusted(3, 3, -3, -3)
+            ink = theme.pill_text
+            if mode == self.mode:
+                fill = QLinearGradient(tab.topLeft(), tab.bottomRight())
+                fill.setColorAt(0, color(theme.selected_start))
+                fill.setColorAt(1, color(theme.selected_end))
+                painter.setPen(Qt.PenStyle.NoPen)
+                painter.setBrush(fill)
+                painter.drawRoundedRect(tab, 12, 12)
+                ink = theme.active_text
+            elif mode not in self.modes:
+                ink = (*ink[:3], .42)
+            painter.setPen(color(ink))
+            painter.drawText(tab, Qt.AlignmentFlag.AlignCenter, title)
 
     def dragEnterEvent(self, event):
         QA.debug('ole.drag_enter formats begin')
@@ -393,9 +441,12 @@ class Wheel(QWidget):
         if paths and not self._closing:
             if paths != self.paths:
                 self.filesOffered.emit(paths)
-            self.select(hit_test(event.position().x(), event.position().y(), len(self.items)))
+            point = event.position()
+            self.select(hit_test(point.x(), point.y(), len(self.items)))
             event.setDropAction(Qt.DropAction.CopyAction)
             event.accept()
+            # Passing over a tab replaces Alt and Ctrl for whoever forgot them.
+            self.choose_mode(mode_at(point.x(), point.y()))
         else:
             event.ignore()
 
@@ -428,6 +479,10 @@ class Wheel(QWidget):
                 self.pickFiles.emit()
             else:
                 self.cancelled.emit()
+            return
+        mode = mode_at(p.x(), p.y()) if self.modes else None
+        if mode:
+            self.choose_mode(mode)
             return
         self.select(hit_test(p.x(), p.y(), len(self.items)))
         if self.selected >= 0:

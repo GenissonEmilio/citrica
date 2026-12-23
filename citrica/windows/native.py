@@ -118,7 +118,8 @@ class NativeDesktop(QObject):
             elif mode is None:
                 self._mode = None  # Releasing/repressing the same modifier can retry an offer.
         if self.visible:
-            keys = {name for vk, name in [(0x1b, 'Escape'), (0x25, 'Left'), (0x27, 'Right'), (0x0d, 'Return')]
+            keys = {name for vk, name in [(0x1b, 'Escape'), (0x25, 'Left'), (0x27, 'Right'), (0x26, 'Up'),
+                                         (0x28, 'Down'), (0x0d, 'Return')]
                     if self.down(vk)}
             for key in keys - self._keys:
                 self.key.emit(key)

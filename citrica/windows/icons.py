@@ -89,6 +89,15 @@ _SHAPES = {
                  ('M', 13, 16), ('L', 18, 16)],
     'float': [('R', 2, 3, 15, 13), ('R', 8, 9, 14, 12)],
     'share': [('M', 5, 19), ('L', 20, 4), ('M', 10, 4), ('L', 20, 4), ('L', 20, 14)],
+    # Window controls and file families, drawn with the same pen as the wheel.
+    'settings': [('M', 3, 7), ('L', 9, 7), ('M', 15, 7), ('L', 21, 7), ('E', 9, 4, 6, 6),
+                 ('M', 3, 17), ('L', 5, 17), ('M', 11, 17), ('L', 21, 17), ('E', 5, 14, 6, 6)],
+    'close': [('M', 6, 6), ('L', 18, 18), ('M', 18, 6), ('L', 6, 18)],
+    'video': [('R', 3, 4, 18, 16), ('M', 10, 9), ('L', 15, 12), ('L', 10, 15), ('Z',)],
+    'archive': [('R', 3, 3, 18, 5), ('M', 5, 8), ('L', 5, 21), ('L', 19, 21), ('L', 19, 8),
+                ('M', 10, 12), ('L', 14, 12)],
+    'sheet': [('R', 3, 4, 18, 16), ('M', 3, 10), ('L', 21, 10), ('M', 3, 15), ('L', 21, 15),
+              ('M', 9, 4), ('L', 9, 20)],
 }
 _ALIASES = {'edit_metadata': 'annotate', 'images_pdf': 'document', 'copy_path': 'join_media'}
 ICON_NAMES = frozenset(_SHAPES) | frozenset(_ALIASES)

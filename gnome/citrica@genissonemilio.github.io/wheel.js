@@ -10,6 +10,8 @@ export const SIZE = 380;
 export const INNER = 66;
 export const OUTER = 170;
 export const LABEL_RADIUS = 122;
+export const MODES = [['convert', 'Converter'], ['tools', 'Ferramentas'], ['actions', 'Ações']];
+const BAR = {x: 28, y: SIZE - 5, width: SIZE - 56, height: 32};
 const C = SIZE / 2;
 const TAU = Math.PI * 2;
 const ICONS = {
@@ -33,6 +35,13 @@ export function pickSector(x, y, count) {
     if (!count || radius <= INNER || radius > OUTER + 8) return -1;
     const angle = (Math.atan2(y - C, x - C) + Math.PI / 2 + TAU) % TAU;
     return Math.round(angle / TAU * count) % count;
+}
+
+// Tabs below the ring. During a drag the source owns the pointer grab, so the
+// extension asks for the tab under the pointer instead of waiting for events.
+export function pickMode(x, y) {
+    if (x < BAR.x || x >= BAR.x + BAR.width || y < BAR.y || y >= BAR.y + BAR.height) return null;
+    return MODES[Math.floor((x - BAR.x) / BAR.width * MODES.length)][0];
 }
 
 function point(radius, angle) { return [C + radius * Math.cos(angle), C + radius * Math.sin(angle)]; }
@@ -77,7 +86,7 @@ function canvas(draw) {
 }
 
 export class WheelView {
-    constructor({animations, activate, pick, theme = 'classic'}) {
+    constructor({animations, activate, pick, chooseMode, theme = 'classic'}) {
         this.animations = animations;
         this.theme = getTheme(theme);
         this._paintAreas = [];
@@ -118,6 +127,17 @@ export class WheelView {
         this._hint.set_child(new St.Label({text: 'Solte um arquivo aqui · Esc para fechar',
             x_align: Clutter.ActorAlign.CENTER}));
         this.actor.add_child(this._hint);
+        this._modes = new St.BoxLayout({x: BAR.x, y: BAR.y, width: BAR.width, height: BAR.height,
+            reactive: true, visible: false});
+        this._modeButtons = new Map();
+        for (const [id, title] of MODES) {
+            const button = new St.Button({label: title, width: BAR.width / MODES.length, height: BAR.height,
+                can_focus: true, accessible_name: title});
+            button.connect('clicked', () => chooseMode(id));
+            this._modeButtons.set(id, button);
+            this._modes.add_child(button);
+        }
+        this.actor.add_child(this._modes);
         this.setTheme(theme);
         this.setInfo(null);
     }
@@ -131,8 +151,28 @@ export class WheelView {
             + 'padding:7px 9px;font-size:11px;font-weight:600;');
         this._hint.set_style(`background-color:${cssColor(this.theme.pill)};`
             + `color:${cssColor(this.theme.pill_text)};border-radius:14px;padding:6px;font-size:10px;`);
+        this._modes.set_style(`background-color:${cssColor(this.theme.pill)};border-radius:16px;spacing:0;`);
+        this._styleModes();
         for (const area of this._paintAreas) area.queue_repaint();
         for (let i = 0; i < this._segments.length; i++) this._styleLabel(this._segments[i], i === this._selected);
+    }
+
+    setModes(current, available) {
+        this._mode = current;
+        this._available = available;
+        this._modes.visible = available.length > 0;
+        this._styleModes();
+    }
+
+    _styleModes() {
+        for (const [id, button] of this._modeButtons) {
+            const active = id === this._mode, enabled = this._available?.includes(id) ?? false;
+            const color = cssColor(active ? this.theme.active_text : this.theme.pill_text);
+            button.reactive = enabled;
+            button.opacity = active || enabled ? 255 : 110;
+            button.set_style(`color:${color};border-radius:16px;font-size:11px;font-weight:600;padding:0;`
+                + (active ? `background-color:${cssColor(this.theme.selected_start)};` : 'background-color:transparent;'));
+        }
     }
 
     _styleLabel(segment, active) {
@@ -159,7 +199,8 @@ export class WheelView {
 
     setInfo(info, loading = false) {
         this._info = info;
-        this._baseText = info?.count ? GLib.format_size(info.bytes ?? 0) :
+        this._baseText = info?.count > 1 ? `${info.count} arquivos · ${GLib.format_size(info.bytes ?? 0)}` :
+            info?.count ? GLib.format_size(info.bytes ?? 0) :
             loading ? 'Carregando…' : 'Arraste um arquivo';
         this._pill.text = this._baseText;
         this._center.accessible_name = info?.label || 'Escolher arquivos';

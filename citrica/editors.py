@@ -26,7 +26,9 @@ from PySide6.QtWidgets import (
 )
 
 from citrica.core import Cancelled, ConversionError, check_cancel, family
+from citrica.feedback import copies_ready, reveal
 from citrica.runtime import popen_external, program
+from citrica.style import ASSETS
 from citrica.tools import TOOLS, oriented_video_size
 
 try:
@@ -50,24 +52,40 @@ QDialog#CitricaEditor QLineEdit, QDialog#CitricaEditor QSpinBox,
 QDialog#CitricaEditor QDoubleSpinBox, QDialog#CitricaEditor QComboBox,
 QDialog#CitricaEditor QPlainTextEdit, QDialog#CitricaEditor QListWidget {
     background: #14171c; border: 1px solid #3b424e; border-radius: 6px;
-    padding: 7px; color: #eef1f6; selection-background-color: #397f86; }
+    padding: 7px; color: #eef1f6; selection-background-color: #8a4526; }
 QDialog#CitricaEditor QComboBox QAbstractItemView { background: #202329; color: #fff; }
 QDialog#CitricaEditor QPushButton { background: #2b3039; border: 1px solid #3b424e;
     border-radius: 7px; padding: 8px 12px; color: #f1f3f8; }
 QDialog#CitricaEditor QPushButton:hover { background: #39404b; }
-QDialog#CitricaEditor QPushButton#EditorPrimary { background: #53ded0; color: #102c2a;
-    border-color: #53ded0; font-weight: 700; padding: 10px 23px; }
+QDialog#CitricaEditor QPushButton#EditorPrimary { background: #f58a56; color: #26140a;
+    border-color: #f58a56; font-weight: 700; padding: 10px 23px; }
 QDialog#CitricaEditor QPushButton:disabled { color: #7d8695; background: #262b32; }
 QDialog#CitricaEditor QSlider::groove:horizontal { height: 4px; background: #424a57;
     border-radius: 2px; }
-QDialog#CitricaEditor QSlider::sub-page:horizontal { background: #53ded0; }
+QDialog#CitricaEditor QSlider::sub-page:horizontal { background: #f58a56; }
 QDialog#CitricaEditor QSlider::handle:horizontal { width: 14px; margin: -5px 0;
-    border-radius: 7px; background: #b7fff7; }
+    border-radius: 7px; background: #ffd9c4; border: none; }
 QDialog#CitricaEditor QProgressBar { background: #14171c; border: 0; border-radius: 3px; height: 5px; }
-QDialog#CitricaEditor QProgressBar::chunk { background: #53ded0; border-radius: 3px; }
+QDialog#CitricaEditor QProgressBar::chunk { background: #f58a56; border-radius: 3px; }
 QDialog#CitricaEditor QCheckBox { spacing: 8px; }
+QDialog#CitricaEditor QCheckBox::indicator { background: #14171c; border-color: #7d8695; }
+QDialog#CitricaEditor QCheckBox::indicator:checked { background: #f58a56; border-color: #f58a56; }
+QDialog#CitricaEditor QPushButton:focus, QDialog#CitricaEditor QLineEdit:focus,
+QDialog#CitricaEditor QComboBox:focus, QDialog#CitricaEditor QSpinBox:focus,
+QDialog#CitricaEditor QDoubleSpinBox:focus, QDialog#CitricaEditor QListWidget:focus {
+    border: 1px solid #ffb08a; }
+QDialog#CitricaEditor QPushButton#EditorPrimary:focus { border: 1px solid #fff; }
+QDialog#CitricaEditor QListWidget::item { padding: 8px 6px; border: none; }
+QDialog#CitricaEditor QComboBox::down-arrow, QDialog#CitricaEditor QSpinBox::down-arrow,
+QDialog#CitricaEditor QDoubleSpinBox::down-arrow { image: url("%(assets)s/ui-down-paper.png");
+    width: 10px; height: 10px; }
+QDialog#CitricaEditor QSpinBox::up-arrow, QDialog#CitricaEditor QDoubleSpinBox::up-arrow {
+    image: url("%(assets)s/ui-up-paper.png"); width: 10px; height: 10px; }
+QDialog#CitricaEditor QSpinBox::up-button, QDialog#CitricaEditor QSpinBox::down-button,
+QDialog#CitricaEditor QDoubleSpinBox::up-button, QDialog#CitricaEditor QDoubleSpinBox::down-button {
+    background: transparent; border: none; width: 22px; }
 QDialog#CitricaEditor QSplitter::handle { background: #15171b; }
-"""
+""" % {'assets': ASSETS.as_posix()}
 
 
 def timestamp(seconds):
@@ -398,7 +416,7 @@ class AudioOverview(QWidget):
         painter = QPainter(self)
         painter.fillRect(self.rect(), QColor('#101216'))
         center = self.height() / 2
-        painter.setPen(QColor('#53ded0'))
+        painter.setPen(QColor('#f58a56'))
         painter.drawText(QRectF(20, max(12, center - 140), self.width() - 40, 24),
                          Qt.AlignmentFlag.AlignCenter, 'ÁUDIO  /  PRÉVIA DO ORIGINAL')
         painter.setPen(QColor('#f1f4f8'))
@@ -467,7 +485,7 @@ def waveform_filter(duration):
     stride = max(1, math.ceil(blocks / (WAVEFORM_SAMPLE_LIMIT // WAVEFORM_BLOCK)))
     filters = (f'aresample={WAVEFORM_RATE},aformat=channel_layouts=mono,'
                f'asetnsamples=n={WAVEFORM_BLOCK}:p=0,aselect=not(mod(n\\,{stride})),asetpts=N/SR/TB,'
-               'showwavespic=s=1024x160:colors=0x53ded0:scale=sqrt:filter=peak')
+               'showwavespic=s=1024x160:colors=0xf58a56:scale=sqrt:filter=peak')
     return filters, stride > 1
 
 
@@ -751,6 +769,10 @@ class EditorDialog(QDialog):
         self.open_output.clicked.connect(self.open_result)
         self.open_output.hide()
         bottom.addWidget(self.open_output)
+        self.reveal_output = QPushButton('Mostrar na pasta')
+        self.reveal_output.clicked.connect(lambda: reveal(self.latest_output))
+        self.reveal_output.hide()
+        bottom.addWidget(self.reveal_output)
         bottom.addStretch()
         self.buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Apply | QDialogButtonBox.StandardButton.Close)
         self.apply_button = self.buttons.button(QDialogButtonBox.StandardButton.Apply)
@@ -1332,6 +1354,7 @@ class EditorDialog(QDialog):
             self.player.pause()
         self.latest_output = None
         self.open_output.hide()
+        self.reveal_output.hide()
         self.output.hide()
         self.worker = self.worker_factory(self.tool, self.paths, params)
         self.worker.done.connect(self.tool_done)
@@ -1353,12 +1376,13 @@ class EditorDialog(QDialog):
             self.message.setText('Leitura concluída. Selecione e copie o conteúdo abaixo.')
         else:
             outputs = result.get('outputs', [])
-            self.message.setText(f'{len(outputs)} cópia(s) salva(s). O original foi preservado.' if outputs else 'Nenhum arquivo foi alterado.')
+            self.message.setText(f'{copies_ready(len(outputs))}. O original foi preservado.' if outputs else 'Nenhum arquivo foi alterado.')
             if outputs:
                 if self.worker.cancel.is_set():
-                    self.message.setText(f'{len(outputs)} cópia(s) concluída(s) antes do cancelamento. O original foi preservado.')
+                    self.message.setText(f'{copies_ready(len(outputs))} antes do cancelamento. O original foi preservado.')
                 self.latest_output = Path(outputs[0])
                 self.open_output.show()
+                self.reveal_output.show()
                 self.output.setPlainText('\n'.join(str(path) for path in outputs))
                 self.output.show()
 

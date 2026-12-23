@@ -15,7 +15,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
-from PIL import Image, ImageOps
+from PIL import Image, ImageOps, UnidentifiedImageError
 from pillow_heif import register_heif_opener
 
 register_heif_opener()
@@ -431,6 +431,8 @@ def convert(source: Path, fmt: str, output_dir: Path | None = None, opts: Option
             return committed
     except (Cancelled, ConversionError):
         raise
+    except UnidentifiedImageError as error:
+        raise ConversionError("O arquivo está danificado ou não é uma imagem.") from error
     except Exception as error:
         raise ConversionError(str(error)) from error
 

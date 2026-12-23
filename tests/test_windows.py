@@ -10,14 +10,14 @@ os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 import pytest
 from PIL import Image
 from PySide6.QtCore import QCoreApplication, QEvent, QMimeData, QObject, QPoint, QPointF, Qt, QTimer, QUrl, Signal
-from PySide6.QtGui import QDragEnterEvent, QDropEvent
+from PySide6.QtGui import QDragEnterEvent, QDragMoveEvent, QDropEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
-from citrica.gui import STYLE
+from citrica.gui import STYLE, MainWindow
 from citrica.windows import config
 from citrica.windows.app import Desktop
-from citrica.windows.wheel import CENTER, LABEL_RADIUS, SIZE, hit_test, offered_paths
+from citrica.windows.wheel import CENTER, LABEL_RADIUS, MODE_BAR, SIZE, hit_test, mode_at, offered_paths
 
 
 class FakeNative(QObject):
@@ -402,3 +402,84 @@ def test_stale_release_does_not_dismiss_a_new_drag(desktop, tmp_path, monkeypatc
     desktop.show_wheel([source], dragging=True)
     QTest.qWait(350)
     assert desktop.active and desktop.dragging
+
+
+def test_open_wheel_changes_mode_by_click_keyboard_and_drag(desktop, tmp_path):
+    source = image_file(tmp_path)
+    desktop.show_wheel([source])
+    spin_until(lambda: desktop.wheel.items)
+    assert desktop.wheel.modes == ('convert', 'tools', 'actions') and desktop.wheel.mode == 'convert'
+    def tab(index):
+        return QPoint(round(MODE_BAR.left() + MODE_BAR.width() / 3 * (index + .5)), round(MODE_BAR.center().y()))
+    QTest.mouseClick(desktop.wheel, Qt.MouseButton.LeftButton, pos=tab(1))
+    assert desktop.active and desktop.mode == desktop.wheel.mode == 'tools'
+    assert any(item['id'] == 'crop' for item in desktop.wheel.items)
+    desktop.wheel.keyboard('Down', QPoint())
+    assert desktop.mode == 'actions' and any(item['id'] == 'copy_path' for item in desktop.wheel.items)
+    desktop.wheel.keyboard('Down', QPoint())
+    assert desktop.mode == 'convert'
+    mime = QMimeData()
+    mime.setUrls([QUrl.fromLocalFile(str(source))])
+    # Qt only delivers moves and drops to the widget that took the enter event.
+    QApplication.sendEvent(desktop.wheel, QDragEnterEvent(
+        QPoint(CENTER, CENTER), Qt.DropAction.CopyAction, mime, Qt.MouseButton.LeftButton,
+        Qt.KeyboardModifier.NoModifier))
+    move = QDragMoveEvent(tab(2), Qt.DropAction.CopyAction, mime, Qt.MouseButton.LeftButton,
+                          Qt.KeyboardModifier.NoModifier)
+    QApplication.sendEvent(desktop.wheel, move)
+    assert move.isAccepted() and desktop.mode == 'actions' and desktop.paths == [source]
+    drop = QDropEvent(QPointF(tab(2)), Qt.DropAction.CopyAction, mime, Qt.MouseButton.LeftButton,
+                      Qt.KeyboardModifier.NoModifier)
+    QApplication.sendEvent(desktop.wheel, drop)
+    assert not desktop.active, 'Dropping on a tab is not a choice'
+    assert_empty(desktop)
+    assert mode_at(CENTER, CENTER) is None
+
+
+def test_conversion_card_shows_progress_and_result_without_taking_focus(desktop, tmp_path):
+    sources = []
+    for name in ('um.png', 'dois.png'):
+        sources.append(tmp_path / name)
+        Image.new('RGB', (40, 30), 'orange').save(sources[-1])
+    desktop.show_wheel(sources)
+    spin_until(lambda: desktop.wheel.items)
+    desktop.apply(next(item for item in desktop.wheel.items if item['id'] == 'jpg'))
+    assert desktop.progress.isVisible() and desktop.progress.cancel_button.isVisible()
+    assert desktop.progress.windowFlags() & Qt.WindowType.WindowDoesNotAcceptFocus
+    spin_until(lambda: not desktop.busy)
+    assert desktop.counts == {'converted': 2, 'errors': 0}
+    assert desktop.progress.title.text() == desktop.status()['last_message'] == '2 cópias prontas'
+    assert desktop.progress.reveal_button.isVisible()
+    desktop.show_wheel([])
+    assert not desktop.progress.isVisible(), 'The card must not cover a new drag'
+
+
+def test_conversion_can_be_cancelled_from_the_card(desktop, tmp_path, monkeypatch):
+    def slow(paths, fmt, output, opts, cancel, progress):
+        assert cancel.wait(10)
+        progress(paths[0], [], 'Cancelado')
+    monkeypatch.setattr('citrica.windows.app.batch', slow)
+    source = image_file(tmp_path)
+    desktop.show_wheel([source])
+    spin_until(lambda: desktop.wheel.items)
+    desktop.apply(next(item for item in desktop.wheel.items if item['id'] == 'jpg'))
+    assert desktop.busy
+    desktop.progress.cancel_button.click()
+    spin_until(lambda: not desktop.busy)
+    assert desktop.progress.title.text() == 'Conversão cancelada'
+    assert desktop.counts == {'converted': 0, 'errors': 0}
+
+
+def test_home_opens_once_and_closing_it_keeps_the_resident(desktop, tmp_path):
+    assert desktop.dispatch({'op': 'home'}) == {'ok': True}
+    spin_until(lambda: desktop.windows)
+    home = next(iter(desktop.windows))
+    assert isinstance(home, MainWindow) and 'Ctrl+Alt+C' in home.wheel_button.text()
+    desktop.show_home()
+    assert desktop.windows == {home}
+    home.set_files([image_file(tmp_path)])
+    home.open_tool('compress')
+    assert len(desktop.windows) == 2, 'Tools opened from the window belong to the resident'
+    home.close()
+    spin_until(lambda: home not in desktop.windows)
+    assert not desktop._quitting
