@@ -44,6 +44,7 @@ run(sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--name", "ci
     "--copy-metadata", "PyMuPDF", "--copy-metadata", "PySide6-Essentials",
     "--copy-metadata", "PySide6-Addons",
     "--copy-metadata", "zxing-cpp", "--copy-metadata", "numpy",
+    "--copy-metadata", "manifold3d",
     "--copy-metadata", "shiboken6", *ocr, "packaging/entry.py")
 
 payload = ROOT / "dist/citrica"
