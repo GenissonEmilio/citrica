@@ -61,7 +61,9 @@ def check(app):
         folder = Path(directory)
         if app[0] == sys.executable:
             for name in MODULES:
-                result = run([sys.executable, '-c', f'import importlib; importlib.import_module({name!r})'], env, folder)
+                # The application always imports citrica first, which loads the shared C++ runtime.
+                code = f'import citrica, importlib; importlib.import_module({name!r})'
+                result = run([sys.executable, '-c', code], env, folder)
                 report[f'import {name}'] = 'ok' if result.returncode == 0 else last_line(result)
         (folder / 'texto.txt').write_text('Citrica ação de compatibilidade', encoding='utf-8')
         steps = [('texto.txt', 'docx'), ('texto.docx', 'pdf'), ('texto.pdf', 'png'), ('texto.pdf', 'txt'),
