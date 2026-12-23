@@ -10,6 +10,7 @@ from pypdf import PdfReader, PdfWriter
 from citrica.core import ConversionError
 from citrica.runtime import program
 from citrica.tools import available_tools, execute, media_info
+from citrica.vision import faces_available
 
 
 @pytest.fixture
@@ -225,6 +226,7 @@ def test_media_metadata_probe_never_follows_remote_playlist(tmp_path, monkeypatc
     assert 'not on whitelist' in error.value.stderr or 'Protocol not found' in error.value.stderr
 
 
+@pytest.mark.skipif(not faces_available(), reason='Modelo de rostos ausente (OpenCV 5)')
 def test_redact_faces_positive_fixture(tmp_path):
     source = tmp_path / 'face.png'
     shutil.copyfile(Path(__file__).parent / 'fixtures/astronaut.png', source)
@@ -237,6 +239,7 @@ def test_redact_faces_positive_fixture(tmp_path):
             assert im.getpixel(((left+right)//2, (top+bottom)//2))[:3] == (0, 0, 0)
 
 
+@pytest.mark.skipif(not faces_available(), reason='Modelo de rostos ausente (OpenCV 5)')
 def test_face_model_in_unicode_install_path(tmp_path, monkeypatch):
     import cv2
     from citrica.vision import face_boxes
@@ -251,6 +254,7 @@ def test_face_model_in_unicode_install_path(tmp_path, monkeypatch):
     assert face_boxes(Image.new('RGB', (320, 200), 'white')) == []
 
 
+@pytest.mark.skipif(not faces_available(), reason='Modelo de rostos ausente (OpenCV 5)')
 @pytest.mark.parametrize('model_data', [None, '', 'invalid XML',
     '<?xml version="1.0"?><opencv_storage><other>1</other></opencv_storage>'])
 def test_face_model_load_error_is_explained(tmp_path, monkeypatch, model_data):

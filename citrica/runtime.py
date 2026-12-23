@@ -1,5 +1,7 @@
 """Environment for system programs called by the portable application."""
 import configparser
+import importlib
+import importlib.metadata
 import os
 import shlex
 import shutil
@@ -150,6 +152,28 @@ def localsend_command(paths=()):
         if executable:
             return [executable, *selected]
     return None
+
+
+def package_report():
+    """Import each native package; report its version or the reason it failed."""
+    packages = {'Pillow': 'PIL.Image', 'pillow-heif': 'pillow_heif', 'PyMuPDF': 'pymupdf', 'pypdf': 'pypdf',
+                'pdf2docx': 'pdf2docx', 'python-docx': 'docx', 'lxml': 'lxml.etree', 'numpy': 'numpy',
+                'opencv-python-headless': 'cv2', 'zxing-cpp': 'zxingcpp',
+                'PySide6-Essentials': 'PySide6.QtWidgets', 'PySide6-Addons': 'PySide6.QtMultimedia'}
+    if sys.platform == 'win32':
+        packages['pywin32'] = 'pythoncom'
+    report = {}
+    for name, module in packages.items():
+        try:
+            importlib.import_module(module)
+        except Exception as error:
+            report[name] = f'falha: {error}'
+            continue
+        try:
+            report[name] = importlib.metadata.version(name)
+        except importlib.metadata.PackageNotFoundError:
+            report[name] = 'disponível'
+    return report
 
 
 def external_environment():

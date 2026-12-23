@@ -97,8 +97,10 @@ def available_tools(paths, actions=False):
             continue
         if name == 'qr' and importlib.util.find_spec('zxingcpp') is None:
             continue
-        if name == 'redact_faces' and importlib.util.find_spec('cv2') is None:
-            continue
+        if name == 'redact_faces':
+            from citrica.vision import faces_available
+            if not faces_available():
+                continue
         if name == 'redact_text':
             from citrica.vision import text_available
             if not text_available():

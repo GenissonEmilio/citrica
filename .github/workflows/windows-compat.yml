@@ -23,34 +23,52 @@ jobs:
       - name: Instalar
         run: python -m pip install --only-binary ":all:" --no-binary citrica ".[dev]"
       - name: Pacotes
-        if: always()
         run: python tests/windows/package_compat.py
       - name: Pacotes sem o Visual C++ Redistributable
         if: always()
         run: python tests/windows/package_compat.py --hide-system-runtime
+      - name: Pacotes com Visual C++ antigo
+        if: always()
+        shell: bash
+        run: |
+          python -m pip download shiboken6==6.9.0 --no-deps --only-binary :all: --platform win_amd64 -d old
+          python -m zipfile -e old/*.whl old-runtime
+          [ "${{ matrix.os }}" = windows-11-arm ] || python tests/windows/package_compat.py --system-runtime old-runtime/shiboken6
       - name: Testes
         if: always()
         env:
           QT_QPA_PLATFORM: offscreen
         run: python -m pytest -q
-  released:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-2025, windows-11-arm]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
+  before:
+    runs-on: windows-2025
+    timeout-minutes: 30
     env:
       PYTHONUTF8: '1'
-      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: gh release download v0.7.0 --pattern "*portable-unsigned-test.zip" --output portable.zip
-      - run: 7z x portable.zip -oportable -y | Select-Object -Last 3
-      - run: python tests/windows/package_compat.py --app portable/Citrica/citrica-cli.exe
+      - shell: bash
+        run: |
+          python -m pip install "git+https://github.com/GenissonEmilio/citrica@main"
+          python -m pip download shiboken6==6.9.0 --no-deps -d old
+          python -m zipfile -e old/*.whl old-runtime
+          mkdir ../probe && cp tests/windows/package_compat.py ../probe/
+      - name: main com Visual C++ antigo
+        run: python ../probe/package_compat.py --system-runtime old-runtime/shiboken6
+      - name: main com Qt 6.9 instalado antes
         if: always()
-      - run: python tests/windows/package_compat.py --app portable/Citrica/citrica-cli.exe --hide-system-runtime
-        if: always()
+        run: |
+          python -m pip install PySide6-Essentials==6.9.0 PySide6-Addons==6.9.0
+          python ../probe/package_compat.py --hide-system-runtime
+          python -X faulthandler -c "from PySide6.QtWidgets import QApplication; import pymupdf, zxingcpp, cv2, pillow_heif; d=pymupdf.open(); d.new_page().insert_text((50,60),'x'); d[0].get_pixmap(); print('GUI ok')"
+  engines:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python packaging/prepare_windows_engines.py

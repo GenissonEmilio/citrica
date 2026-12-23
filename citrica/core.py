@@ -431,6 +431,9 @@ def convert(source: Path, fmt: str, output_dir: Path | None = None, opts: Option
             return committed
     except (Cancelled, ConversionError):
         raise
+    except ImportError as error:
+        raise ConversionError(f'Um pacote necessário não carregou neste computador: {error} '
+                              'O diagnóstico (citrica --doctor) mostra qual.') from error
     except Exception as error:
         raise ConversionError(str(error)) from error
 

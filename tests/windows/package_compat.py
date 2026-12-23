@@ -3,13 +3,15 @@
 A package that only works because another one was imported first (for example
 PyMuPDF finding the C++ runtime that Qt had already loaded) fails here. Use
 --hide-system-runtime on a disposable machine to reproduce a Windows that never
-received the Visual C++ Redistributable.
+received the Visual C++ Redistributable, or --system-runtime FOLDER to replace
+it with an older copy.
 """
 import argparse
 import ctypes
 import json
 import os
 import platform
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -25,9 +27,9 @@ MODULES = ['PIL._imaging', 'PIL._avif', 'PIL._webp', 'pillow_heif', 'pypdf', 'py
 
 
 @contextmanager
-def hidden_system_runtime():
+def replaced_system_runtime(source=None):
     folder = Path(os.environ['SystemRoot']) / 'System32'
-    moved = []
+    moved, copied = [], []
     try:
         for name in RUNTIME:
             file = folder / name
@@ -38,8 +40,13 @@ def hidden_system_runtime():
             hidden = file.with_name(name + '.citrica-hidden')
             file.rename(hidden)
             moved.append((hidden, file))
-        yield [file.name for _, file in moved]
+        for file in source.iterdir() if source else []:
+            if file.name.lower() in RUNTIME:
+                copied.append(Path(shutil.copy2(file, folder / file.name)))
+        yield {'hidden': [file.name for _, file in moved], 'copied': [file.name for file in copied]}
     finally:
+        for file in copied:
+            file.unlink()
         for hidden, file in moved:
             hidden.rename(file)
 
@@ -73,7 +80,11 @@ def check(app):
             report[f'{Path(name).suffix[1:]} -> {fmt}'] = 'ok' if result.returncode == 0 else last_line(result)
         result = run([*app, '--doctor'], env, folder)
         report['doctor'] = 'ok' if result.returncode == 0 else last_line(result)
-        report['tools'] = json.loads(result.stdout).get('tools') if result.returncode == 0 else None
+        if result.returncode == 0:
+            doctor = json.loads(result.stdout)
+            report['tools'] = doctor['tools']
+            for name, state in doctor.get('packages', {}).items():
+                report[f'doctor {name}'] = state if state.startswith('falha') else 'ok'
     return report
 
 
@@ -82,22 +93,24 @@ def main():
     parser.add_argument('--app', type=Path, help='citrica-cli.exe empacotado; padrão: Python atual')
     parser.add_argument('--hide-system-runtime', action='store_true',
                         help='renomeia temporariamente o Visual C++ do sistema; somente em máquina descartável')
+    parser.add_argument('--system-runtime', type=Path, metavar='PASTA',
+                        help='além de ocultar, usa as DLLs do Visual C++ desta pasta')
     parser.add_argument('--report', type=Path)
     args = parser.parse_args()
     if sys.platform != 'win32':
         parser.error('Execute este teste no Windows.')
     app = [str(args.app.resolve())] if args.app else [sys.executable, '-m', 'citrica']
-    hidden = []
-    if args.hide_system_runtime:
+    changed = None
+    if args.hide_system_runtime or args.system_runtime:
         if os.environ.get('GITHUB_ACTIONS') != 'true' or not ctypes.windll.shell32.IsUserAnAdmin():
-            parser.error('--hide-system-runtime altera o Windows e só roda como administrador no GitHub Actions.')
-        with hidden_system_runtime() as hidden:
+            parser.error('Trocar o Visual C++ altera o Windows e só roda como administrador no GitHub Actions.')
+        with replaced_system_runtime(args.system_runtime) as changed:
             results = check(app)
     else:
         results = check(app)
     failures = {name: value for name, value in results.items() if isinstance(value, str) and value != 'ok'}
     data = {'windows': platform.platform(), 'machine': platform.machine(), 'python': sys.version,
-            'app': str(args.app or 'source'), 'hidden_runtime': hidden, 'results': results,
+            'app': str(args.app or 'source'), 'system_runtime': changed or 'original', 'results': results,
             'passed': not failures}
     text = json.dumps(data, ensure_ascii=False, indent=2)
     print(text)
