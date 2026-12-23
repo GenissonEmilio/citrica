@@ -2,6 +2,7 @@
 import csv
 import ctypes
 import ctypes.util
+import importlib.util
 import io
 import json
 import os
@@ -9,6 +10,8 @@ import sys
 from pathlib import Path
 
 from citrica.core import ConversionError
+
+FACE_MODEL = 'haarcascade_frontalface_default.xml'
 
 
 def ocr_paths():
@@ -116,13 +119,22 @@ def text_boxes(image):
         lib.TessBaseAPIDelete(handle)
 
 
+def faces_available():
+    """The Haar model ships with OpenCV 4 only; Windows ARM64 needs OpenCV 5."""
+    spec = importlib.util.find_spec('cv2')
+    return any((Path(folder) / 'data' / FACE_MODEL).is_file()
+               for folder in (spec.submodule_search_locations or [])) if spec else False
+
+
 def face_boxes(image):
+    if not faces_available():
+        raise ConversionError('Esta instalação não inclui a detecção de rostos. Use a ocultação manual.')
     import cv2
     import numpy as np
     gray = cv2.cvtColor(np.array(image.convert('RGB')), cv2.COLOR_RGB2GRAY)
     # OpenCV's native FileStorage loader uses narrow fopen on Windows. Read
     # through Python so installed paths such as C:\Users\João also work.
-    model = Path(cv2.data.haarcascades) / 'haarcascade_frontalface_default.xml'
+    model = Path(cv2.data.haarcascades) / FACE_MODEL
     storage = cv2.FileStorage()
     detector = cv2.CascadeClassifier()
     try:

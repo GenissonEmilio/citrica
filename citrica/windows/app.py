@@ -24,6 +24,7 @@ from citrica.companion import Shelf, ToolDialog, file_action
 from citrica.core import Options, batch, dependencies, joins_images
 from citrica.desktop import request
 from citrica.gui import ICON, STYLE
+from citrica.runtime import package_report
 from citrica.windows import config, package
 from citrica.windows.ipc import MAX_REQUEST, send, server_name
 from citrica.windows.wheel import CENTER, SIZE, Wheel, hit_test
@@ -181,7 +182,8 @@ class Settings(QDialog):
                                               str(Path.home() / 'citrica-diagnostico.json'), 'JSON (*.json)')
         if name:
             data = {'version': __version__, 'platform': platform.platform(),
-                    'dependencies': dependencies(), 'desktop': self.desktop.status(),
+                    'dependencies': dependencies(), 'packages': package_report(),
+                    'desktop': self.desktop.status(),
                     'preferences': self.desktop.settings}
             data['desktop'].pop('paths', None)
             Path(name).write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding='utf-8')
