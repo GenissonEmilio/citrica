@@ -158,7 +158,7 @@ def package_report():
     """Import each native package; report its version or the reason it failed."""
     packages = {'Pillow': 'PIL.Image', 'pillow-heif': 'pillow_heif', 'PyMuPDF': 'pymupdf', 'pypdf': 'pypdf',
                 'pdf2docx': 'pdf2docx', 'python-docx': 'docx', 'lxml': 'lxml.etree', 'numpy': 'numpy',
-                'opencv-python-headless': 'cv2', 'zxing-cpp': 'zxingcpp',
+                'opencv-python-headless': 'cv2', 'zxing-cpp': 'zxingcpp', 'manifold3d': 'manifold3d',
                 'PySide6-Essentials': 'PySide6.QtWidgets', 'PySide6-Addons': 'PySide6.QtMultimedia'}
     if sys.platform == 'win32':
         packages['pywin32'] = 'pythoncom'
