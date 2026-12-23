@@ -14,7 +14,7 @@ A assinatura Authenticode e a reputação do SmartScreen são verificações dif
 
 Alternativa: extraia **todo** o ZIP portátil e abra `Citrica/Citrica.exe`. Mantenha `_internal` ao lado do executável. Não é preciso instalar Python. Abra com permissões normais, no mesmo nível do Explorer; executar o aplicativo como administrador pode impedir o arraste entre as janelas.
 
-O aplicativo no menu abre as configurações. Fechar essa janela mantém o Cítrica na bandeja; o ícone pode estar no menu de ícones ocultos. Clique duas vezes nele para voltar às configurações; use **Sair** para encerrar o aplicativo.
+O aplicativo no menu abre a janela do Cítrica, que converte arquivos soltos, colados ou escolhidos; **Configurações** fica no canto superior. Fechar essa janela mantém o Cítrica na bandeja; o ícone pode estar no menu de ícones ocultos. Clique duas vezes nele para reabrir a janela; use **Sair** para encerrar o aplicativo.
 
 ## Compatibilidade
 
@@ -35,7 +35,7 @@ Se algum pacote não carregar, `citrica --doctor` (ou `citrica-cli.exe --doctor`
 
 Para juntar várias imagens em um PDF, selecione-as no Explorer, pressione **Ctrl+Alt+C** e escolha **PDF único**. Arrastar a seleção com Shift ou usar **Enviar para → Cítrica** leva à mesma opção. O atalho lê a seleção da janela do Explorer em primeiro plano; arquivos selecionados na área de trabalho precisam ser arrastados ou enviados.
 
-**Alt** durante o arraste abre ferramentas; **Ctrl** abre ações. **Esc** cancela. Setas e Enter também permitem selecionar/aplicar uma opção. Sem arquivo, clique no centro da roda para escolher arquivos. O atalho global, a tecla de arraste, a animação e a inicialização com o Windows são configuráveis. Conflitos de atalho são informados ao salvar.
+**Alt** durante o arraste abre ferramentas; **Ctrl** abre ações. **Esc** cancela. As abas **Converter**, **Ferramentas** e **Ações** abaixo da roda fazem a mesma troca: passe o arraste sobre elas, clique, ou use as setas para cima e para baixo. Setas para os lados e Enter permitem selecionar/aplicar uma opção. Durante a conversão, um aviso no canto da tela mostra o andamento e permite cancelar; ao terminar, **Mostrar na pasta** abre o Explorer com a cópia selecionada. Sem arquivo, clique no centro da roda para escolher arquivos. O atalho global, a tecla de arraste, a animação e a inicialização com o Windows são configuráveis. Conflitos de atalho são informados ao salvar.
 
 A ativação observa tecla e movimento do botão. A seleção da janela de origem do Explorer antecipa a prévia, inclusive com o mouse parado ao tocar Ctrl/Alt/Shift; a operação só é autorizada quando o Windows/Qt entrega a oferta real de arquivo. Drops durante o carregamento aguardam as opções ficarem prontas. Arrastes de texto, URLs da web ou pastas não são aceitos como arquivos para conversão. As conversões solicitam o efeito de cópia ao Explorer, inclusive quando Shift sugere mover.
 
@@ -63,7 +63,9 @@ Imagens animadas/multipágina e os formatos não listados no README continuam fo
 
 Use cópias de arquivos de teste numa pasta com espaços e acentos no nome. Registre a versão do Windows, resolução/escala e qualquer comportamento diferente do esperado.
 
-- [ ] Instalar, abrir configurações e confirmar o ícone na bandeja.
+- [ ] Instalar, abrir a janela e as configurações e confirmar o ícone na bandeja.
+- [ ] Soltar e colar arquivos na janela, converter, cancelar uma conversão longa e usar **Mostrar na pasta**. Repetir com o Windows no modo escuro.
+- [ ] Durante um arraste com Shift, passar sobre a aba Ferramentas e soltar em Recortar. Conferir o aviso de andamento numa conversão feita pela roda.
 - [ ] Arrastar um PNG real do Explorer, tocar Shift, escolher JPG e soltar. Conferir dimensões da cópia e original presente.
 - [ ] Sem instalar Office, FFmpeg ou Tesseract no sistema, conferir as opções de DOCX/ODT, XLSX/CSV, PPTX, vídeo e áudio. Converter um PDF com texto para DOCX e editar o texto no Word/LibreOffice.
 - [ ] Tocar Ctrl com o mouse parado durante o arraste: a roda de ações deve carregar. Repetir com Alt e Shift.

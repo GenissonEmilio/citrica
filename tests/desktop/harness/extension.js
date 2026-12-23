@@ -22,6 +22,8 @@ const XML = `<node><interface name="io.github.GenissonEmilio.Citrica.Test">
  <method name="StopRecording"><arg type="b" direction="out"/></method>
  <method name="Prepare"/>
  <method name="PlaceWindow"><arg type="s" direction="in"/><arg type="i" direction="in"/><arg type="i" direction="in"/></method>
+ <method name="Notifications"><arg type="s" direction="out"/></method>
+ <method name="NotificationAction"><arg type="s" direction="in"/><arg type="b" direction="out"/></method>
  <method name="Quit"/>
 </interface></node>`;
 export default class Harness extends Extension {
@@ -53,7 +55,11 @@ export default class Harness extends Extension {
         if (!window) throw new Error('The specified test window is no longer present');
         window.delete(global.get_current_time());
     }
-    Prepare() { Main.welcomeDialog?.close(); Main.overview.hide(); }
+    Prepare() {
+        Main.welcomeDialog?.close(); Main.overview.hide();
+        // The bare session queues its own warnings before any notification under test.
+        for (const source of Main.messageTray.getSources()) source.destroy();
+    }
     State() { return JSON.stringify({pointer:global.get_pointer(),
         focus:global.display.focus_window?.get_stable_sequence(),overview:Main.overview.visible,
         systemAnimations: St.Settings.get().enable_animations}); }
@@ -130,6 +136,14 @@ export default class Harness extends Extension {
             try { s.screenshot_finish(result); out.close(null); invocation.return_value(new GLib.Variant('(b)', [true])); }
             catch (e) { invocation.return_dbus_error('io.github.GenissonEmilio.Citrica.Test.Error', e.message); }
         });
+    }
+    _notifications() { return Main.messageTray.getSources().flatMap(source => source.notifications); }
+    Notifications() { return JSON.stringify(this._notifications().map(n =>
+        ({title: n.title, body: n.body, actions: n.actions.map(a => a.label)}))); }
+    NotificationAction(label) {
+        const action = this._notifications().flatMap(n => n.actions).find(a => a.label === label);
+        action?.activate();
+        return !!action;
     }
     Quit() { GLib.idle_add(GLib.PRIORITY_DEFAULT, () => { global.context.terminate(); return GLib.SOURCE_REMOVE; }); }
     disable() {

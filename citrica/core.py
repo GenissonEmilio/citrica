@@ -15,7 +15,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
-from PIL import Image, ImageOps
+from PIL import Image, ImageOps, UnidentifiedImageError
 from pillow_heif import register_heif_opener
 
 register_heif_opener()
@@ -124,6 +124,13 @@ def by_name(paths: list[Path]) -> list[Path]:
         parts = re.split(r"([0-9]+)", path.stem.casefold())
         return [int(part) if index % 2 else part for index, part in enumerate(parts)], str(path)
     return sorted(paths, key=key)
+
+
+def reason(error: Exception) -> str:
+    """Pillow names an internal object when it cannot read a file; say what that means."""
+    if isinstance(error, UnidentifiedImageError):
+        return "O arquivo está danificado ou não é uma imagem."
+    return str(error)
 
 
 def check_cancel(cancel: threading.Event):
@@ -473,7 +480,7 @@ def convert(source: Path, fmt: str, output_dir: Path | None = None, opts: Option
         raise ConversionError(f'Um pacote necessário não carregou neste computador: {error} '
                               'O diagnóstico (citrica --doctor) mostra qual.') from error
     except Exception as error:
-        raise ConversionError(str(error)) from error
+        raise ConversionError(reason(error)) from error
 
 
 def merge_pdfs(sources: list[Path], output_dir: Path | None = None,
@@ -521,7 +528,7 @@ def images_to_pdf(sources: list[Path], output_dir: Path | None = None, opts: Opt
                     except Cancelled:
                         raise
                     except Exception as error:
-                        raise ImagePageError(source, str(error)) from error
+                        raise ImagePageError(source, reason(error)) from error
                     page = PdfReader(single).pages[0]
                     # Pillow uses one point per pixel, over a metre for a phone photo. Shrink the
                     # page (not the pixels) to A4 so mixed sources read and print at similar sizes.

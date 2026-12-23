@@ -6,8 +6,9 @@ import Shell from 'gi://Shell';
 import St from 'gi://St';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import * as MessageTray from 'resource:///org/gnome/shell/ui/messageTray.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
-import {WheelView, SIZE, pickSector} from './wheel.js';
+import {MODES, WheelView, SIZE, pickMode, pickSector} from './wheel.js';
 
 const XML = `<node><interface name="io.github.GenissonEmilio.Citrica.Desktop">
  <method name="Show"><arg type="as" direction="in"/><arg type="s" direction="in"/></method>
@@ -42,6 +43,10 @@ export default class Citrica extends Extension {
             if (key === 'Escape') this.Hide();
             else if (key === 'Return') {
                 if (this._selected >= 0) this._apply(this._items[this._selected]);
+            } else if (key === 'Up' || key === 'Down') {
+                const modes = this._availableModes();
+                if (modes.length)
+                    this._chooseMode(modes[(modes.indexOf(this._mode) + (key === 'Up' ? modes.length - 1 : 1)) % modes.length]);
             } else {
                 const n = this._items?.length ?? 0;
                 if (!n) return;
@@ -75,10 +80,12 @@ export default class Citrica extends Extension {
         });
         this._indicator = new PanelMenu.Button(0, 'Cítrica');
         this._indicator.add_child(new St.Icon({icon_name: 'view-refresh-symbolic', style_class: 'system-status-icon'}));
+        this._indicator.menu.addAction('Abrir o Cítrica', () => this._launch([]));
         this._indicator.menu.addAction('Mostrar roda', () => this.Show([], 'convert'));
         this._indicator.menu.addAction('Configurações e atalhos', () => this._launch(['--settings']));
         this._indicator.menu.addAction('Sobre o fluxo', () => Main.notify('Cítrica',
-            'Arraste um arquivo e pressione Shift. Alt: ferramentas. Ctrl: ações. Solte no setor desejado.'));
+            'Arraste um arquivo e toque Shift para converter, Alt para ferramentas ou Ctrl para ações. '
+            + 'Solte no setor desejado.'));
         Main.panel.addToStatusArea(this.uuid, this._indicator);
         this._dbus = Gio.DBusExportedObject.wrapJSObject(XML, this);
         this._dbus.export(Gio.DBus.session, '/io/github/GenissonEmilio/Citrica/Desktop');
@@ -125,7 +132,36 @@ export default class Citrica extends Extension {
                     callback(JSON.parse(stdout));
                 } catch (e) { callback({error: e.message}); }
             });
-        } catch (e) { callback({error: e.message}); }
+            return proc;
+        } catch (e) { callback({error: e.message}); return null; }
+    }
+
+    _notify(title, body, actions = []) {
+        this._notification?.destroy();
+        const source = new MessageTray.Source({title: 'Cítrica', iconName: 'view-refresh-symbolic'});
+        Main.messageTray.add(source);
+        const notification = new MessageTray.Notification({source, title, body});
+        for (const [label, callback] of actions) notification.addAction(label, callback);
+        notification.connect('destroy', () => {
+            if (this._notification === notification) this._notification = null;
+        });
+        this._notification = notification;
+        source.addNotification(notification);
+    }
+
+    _reveal(path) {
+        // The file manager selects the new copy in its folder.
+        Gio.DBus.session.call('org.freedesktop.FileManager1', '/org/freedesktop/FileManager1',
+            'org.freedesktop.FileManager1', 'ShowItems',
+            new GLib.Variant('(ass)', [[Gio.File.new_for_path(path).get_uri()], '']),
+            null, Gio.DBusCallFlags.NONE, -1, null, (bus, result) => {
+                try { bus.call_finish(result); }
+                catch (_e) {
+                    const folder = Gio.File.new_for_path(path).get_parent().get_uri();
+                    try { Gio.AppInfo.launch_default_for_uri(folder, global.create_app_launch_context(0, -1)); }
+                    catch (e) { Main.notifyError('Cítrica', e.message); }
+                }
+            });
     }
 
     _startDrag() {
@@ -191,8 +227,19 @@ export default class Citrica extends Extension {
         });
     }
 
+    _availableModes() {
+        return MODES.map(([id]) => id).filter(id => this._palette?.modes[id]?.length);
+    }
+
+    _chooseMode(mode) {
+        if (mode === this._mode || !this._availableModes().includes(mode)) return;
+        this._mode = mode;
+        this._showPalette(this._palette);
+    }
+
     _showPalette(result) {
-        const items = result.modes ? result.modes[this._mode] : result.items;
+        const items = result.modes[this._mode];
+        this._view.setModes(this._mode, this._availableModes());
         if (!items?.length) {
             Main.notify('Cítrica', 'Nenhuma operação disponível para esta seleção. Verifique formatos e dependências.');
             this.Hide();
@@ -225,6 +272,8 @@ export default class Citrica extends Extension {
             }
             if (this._wheel) {
                 this._highlight(x, y);
+                // Passing over a tab replaces Alt and Ctrl for whoever forgot them.
+                if (this._drag) this._chooseMode(pickMode(x - this._origin[0], y - this._origin[1]));
                 if ((this._lastButtons & Clutter.ModifierType.BUTTON1_MASK) && !(mods & Clutter.ModifierType.BUTTON1_MASK)
                     && this._drag) this._drop();
             }
@@ -271,6 +320,7 @@ export default class Citrica extends Extension {
                 Math.max(monitor.y + 32, Math.min(y - SIZE / 2, monitor.y + monitor.height - SIZE - 24))];
             this._view = new WheelView({animations: () => this._settings.get_boolean('animations'),
                 theme: this._settings.get_string('wheel-theme'),
+                chooseMode: mode => { if (!this._drag) this._chooseMode(mode); },
                 activate: (px, py) => {
                     if (this._drag) return;
                     this._highlight(px, py);
@@ -291,7 +341,7 @@ export default class Citrica extends Extension {
             const feedback = global.compositor.get_feedback_group();
             if (feedback.get_parent() === parent)
                 parent.set_child_below_sibling(this._wheel, feedback);
-            for (const key of ['Escape', 'Left', 'Right', 'Return']) {
+            for (const key of ['Escape', 'Left', 'Right', 'Up', 'Down', 'Return']) {
                 const action = global.display.grab_accelerator(key, Meta.KeyBindingFlags.NONE);
                 if (action) {
                     this._wheelKeys.set(action, key);
@@ -303,16 +353,18 @@ export default class Citrica extends Extension {
         }
         this._view.setInfo(this._selectionInfo || (paths.length ? {count: paths.length, icon: 'text-x-generic'} : null),
             paths.length > 0 && !this._selectionInfo);
+        this._view.setModes(this._mode, []);
         this._render([], 0, paths.length > 0);
         this._ensurePoll();
         if (!paths.length) return;
         const key = JSON.stringify(paths);
         if (this._palette?.key === key) { this._showPalette(this._palette); return; }
         if (this._palettePending === key) return;
-        this._request({op: 'capabilities', paths, mode: this._mode}, result => {
+        this._request({op: 'palette', paths}, result => {
             if (!this._wheel || this._viewToken !== token) return;
             if (result.error) { Main.notifyError('Cítrica', result.error); this.Hide(); return; }
-            this._showPalette(result);
+            this._palette = {key, ...result};
+            this._showPalette(this._palette);
         });
     }
 
@@ -369,17 +421,31 @@ export default class Citrica extends Extension {
             return;
         }
         this._busy = true;
-        Main.notify('Cítrica', `Convertendo ${paths.length} arquivo(s) para ${item.label}…`);
-        this._request({op: 'convert', paths, format: item.id}, result => {
+        const count = paths.length;
+        const proc = this._request({op: 'convert', paths, format: item.id}, result => {
             this._busy = false;
-            if (result.error || result.errors?.length) {
+            const outputs = result.outputs ?? [];
+            const errors = result.error ? [result.error] : result.errors ?? [];
+            this._counts.converted += outputs.length;
+            const ready = result.joined ? `${result.joined} imagens reunidas em um PDF` :
+                `${outputs.length} ${outputs.length === 1 ? 'cópia pronta' : 'cópias prontas'}`;
+            const show = outputs.length ? [['Mostrar na pasta', () => this._reveal(outputs[outputs.length - 1])]] : [];
+            if (result.cancelled) {
+                this._notify('Conversão cancelada', outputs.length ? `${ready} antes do cancelamento.` :
+                    'Nenhuma cópia foi criada.', show);
+            } else if (errors.length) {
                 this._counts.errors++;
-                Main.notifyError('Cítrica', result.error || result.errors.join('\n'));
+                this._notify(outputs.length ? `${ready}, ${errors.length} com falha` : 'Não foi possível converter',
+                    errors.join('\n'), show);
             } else {
-                this._counts.converted += result.outputs?.length ?? 0;
-                Main.notify('Cítrica · concluído', `${result.outputs.length} arquivo(s) salvo(s) junto ao original.`);
+                this._notify(ready, GLib.path_get_basename(outputs[outputs.length - 1])
+                    + (outputs.length > 1 ? ` e mais ${outputs.length - 1}` : ''), show);
             }
         });
+        if (proc) {
+            this._notify(`Convertendo para ${item.label}…`, count === 1 ? GLib.path_get_basename(paths[0]) :
+                `${count} arquivos`, [['Cancelar', () => proc.send_signal(15)]]);
+        }
     }
 
     Hide() {
@@ -418,12 +484,12 @@ export default class Citrica extends Extension {
     }
 
     Status() {
-        return JSON.stringify({version: 3, revision: 4, appearance: 'annular-sectors',
+        return JSON.stringify({version: 3, revision: 5, appearance: 'annular-sectors',
             visible: !!this._wheel, dragging: this._drag, closing: this._closingViews.size,
             animation: this._wheel ? {opacity: this._wheel.opacity, scale: this._wheel.scale_x} : null,
             motion: this._view?.motionState() ?? null, cachedSelection: !!this._palette,
             paths: this._paths, mode: this._mode, origin: this._origin, selected: this._selected,
-            items: this._items, selection: this._selectionInfo, busy: this._busy, counts: this._counts,
+            items: this._items, modes: this._availableModes(), selection: this._selectionInfo, busy: this._busy, counts: this._counts,
             shortcut: this._settings.get_strv('toggle-wheel'), dragKey: this._settings.get_string('drag-key'),
             wheelTheme: this._settings.get_string('wheel-theme')});
     }
@@ -435,6 +501,7 @@ export default class Citrica extends Extension {
 
     disable() {
         this._enabled = false;
+        this._notification?.destroy();
         this.Hide();
         this._destroyClosing();
         if (this._poll) GLib.source_remove(this._poll);

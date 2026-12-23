@@ -15,7 +15,7 @@ sudo apt install ./citrica_0.7.0_amd64.deb
 
 O `apt` resolve e instala automaticamente as bibliotecas do sistema exigidas pelo aplicativo. A conexão com a internet é usada para obter essas dependências. Usar somente `dpkg -i` pode deixar dependências pendentes; nesse caso, execute `sudo apt --fix-broken install`.
 
-Abra **Cítrica** no menu de aplicativos. A primeira abertura prepara a integração e o atalho **Super+Shift+C** no seu usuário. Se as configurações indicarem que a extensão ainda não foi carregada, salve seu trabalho, saia da sessão e entre novamente. Fechar e abrir o aplicativo não reinicia o GNOME Shell.
+Abra **Cítrica** no menu de aplicativos. A primeira abertura prepara a integração e o atalho **Super+Shift+C** no seu usuário. Se a janela mostrar **Roda: saia e entre na sessão** no topo, salve seu trabalho, saia da sessão e entre novamente. A janela já converte arquivos enquanto isso. Fechar e abrir o aplicativo não reinicia o GNOME Shell.
 
 Comece a arrastar um arquivo no aplicativo Arquivos, toque **Shift** e solte o arquivo no formato desejado. **Alt** abre ferramentas, **Ctrl** abre ações e **Esc** cancela. A cópia convertida aparece junto ao original.
 

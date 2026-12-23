@@ -1,4 +1,4 @@
-"""Small configuration and tool dialogs. File conversion lives in the GNOME wheel."""
+"""Settings, tool dialogs and the shelf, and the Linux entry point for every window."""
 
 from __future__ import annotations
 
@@ -10,10 +10,10 @@ import threading
 from pathlib import Path
 
 from PySide6.QtCore import QMimeData, Qt, QThread, QUrl, Signal
-from PySide6.QtGui import QDrag, QIcon
+from PySide6.QtGui import QDrag, QIcon, QPixmap
 from PySide6.QtWidgets import (
-    QApplication, QCheckBox, QComboBox, QDialog, QFileDialog, QFormLayout,
-    QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton, QScrollArea, QTabWidget, QVBoxLayout, QWidget,
+    QApplication, QCheckBox, QComboBox, QDialog, QFileDialog, QFormLayout, QFrame,
+    QHBoxLayout, QLabel, QMessageBox, QPushButton, QScrollArea, QVBoxLayout, QWidget,
 )
 
 from citrica.appearance import WheelAppearancePicker
@@ -21,8 +21,11 @@ from citrica.desktop import (
     SHELL_REVISION, SHELL_VERSION, desktop_call, extension_dir, extension_status, gnome_environment, install_gnome,
 )
 from citrica.editors import EditorDialog, ImageSelection as ImageSelection
-from citrica.gui import ICON, STYLE
+from citrica.feedback import human_size
+from citrica.preview import selection_info
 from citrica.runtime import external_environment
+from citrica.settings_ui import ShortcutField, card, gesture_card, scroll_page, settings_frame
+from citrica.style import ICON, apply_style, line_icon
 from citrica.tools import TOOLS, execute
 
 KEY_NAMES = {'Esc': 'Escape', 'Enter': 'Return', 'Return': 'Return', 'Space': 'space',
@@ -117,59 +120,43 @@ def validate_shortcut(text):
 class Settings(QDialog):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle('Cítrica · configurações')
-        self.resize(590, 700)
-        layout = QVBoxLayout(self)
-        title = QLabel('Cítrica · direto no seu arquivo')
-        title.setStyleSheet('font-size:23px;font-weight:bold;')
-        layout.addWidget(title)
-        note = QLabel('Arraste um arquivo, pressione Shift e solte no formato.\n'
-                      'Alt abre ferramentas. Ctrl abre ações. Esc fecha a roda.')
-        note.setWordWrap(True)
-        self.status = QLabel()
-        self.status.setWordWrap(True)
-        self.tabs = QTabWidget()
-        self.tabs.setObjectName('SettingsTabs')
-        general = QWidget()
-        general_layout = QVBoxLayout(general)
-        general_layout.addWidget(note)
+        general, layout = scroll_page()
+        gestures, self.keycaps = gesture_card()
+        layout.addWidget(gestures)
+        wheel, wheel_layout = card('Roda')
         form = QFormLayout()
-        self.shortcut = QLineEdit('Super+Shift+C')
-        self.shortcut.setAccessibleName('Atalho global para mostrar a roda')
-        form.addRow('Mostrar a roda', self.shortcut)
+        form.setHorizontalSpacing(14)
+        form.setVerticalSpacing(10)
+        self.shortcut = ShortcutField('Super+Shift+C')
+        form.addRow('Abrir a roda com', self.shortcut)
         self.modifier = QComboBox()
         self.modifier.addItems(['Shift', 'Super'])
-        form.addRow('Durante o arraste', self.modifier)
+        self.modifier.setAccessibleName('Tecla para converter durante o arraste')
+        self.modifier.currentTextChanged.connect(self.keycaps['Shift'].setText)
+        form.addRow('Converter ao arrastar', self.modifier)
         self.animations = QCheckBox('Animar a abertura da roda')
         self.animations.setChecked(True)
         form.addRow('', self.animations)
-        general_layout.addLayout(form)
-        self.tabs.addTab(general, 'Geral e atalhos')
+        wheel_layout.addLayout(form)
+        layout.addWidget(wheel)
+        self.general_layout = layout
+        self.integration, integration_layout = card('Integração com o GNOME')
+        details = QLabel('A roda aparece sobre qualquer janela no GNOME 46, 50 ou 51 com Wayland. '
+                         'Em outros desktops, use a janela do Cítrica ou o menu do gerenciador de arquivos.')
+        details.setObjectName('muted')
+        details.setWordWrap(True)
+        integration_layout.addWidget(details)
+        self.install = QPushButton('Instalar a integração')
+        self.install.setAutoDefault(False)
+        self.install.clicked.connect(self.install_extension)
+        integration_layout.addWidget(self.install, 0, Qt.AlignmentFlag.AlignLeft)
+        layout.addWidget(self.integration)
+        layout.addStretch()
         self.appearance = WheelAppearancePicker()
         appearance_scroll = QScrollArea()
         appearance_scroll.setWidgetResizable(True)
         appearance_scroll.setWidget(self.appearance)
-        self.tabs.addTab(appearance_scroll, 'Personalizar a roda')
-        layout.addWidget(self.tabs, 1)
-        layout.addWidget(self.status)
-        self.install = QPushButton('Instalar integração GNOME neste usuário')
-        self.install.clicked.connect(self.install_extension)
-        general_layout.addWidget(self.install)
-        row = QHBoxLayout()
-        save = QPushButton('Salvar atalho e preferências')
-        save.setObjectName('SavePreferences')
-        save.clicked.connect(self.save)
-        row.addWidget(save)
-        test = QPushButton('Salvar e testar roda')
-        test.setObjectName('SaveAndTestWheel')
-        test.clicked.connect(self.test)
-        row.addWidget(test)
-        layout.addLayout(row)
-        details = QLabel('As conversões acontecem no desktop. Esta janela serve apenas para configurar.\n'
-                         'A roda global é para GNOME 46, 50 ou 51 com Wayland, incluindo Ubuntu e Fedora.')
-        details.setWordWrap(True)
-        general_layout.addWidget(details)
-        general_layout.addStretch()
+        self.tabs, self.status = settings_frame(self, general, appearance_scroll, save=self.save, test=self.test)
         self.refresh()
 
     def refresh(self):
@@ -179,15 +166,20 @@ class Settings(QDialog):
         self.install.setEnabled(environment['supported'])
         if not environment['supported']:
             found = environment['shell'] or 'não encontrado'
-            self.status.setText(f'○ GNOME atual: {found}. A roda requer GNOME 46, 50 ou 51 com Wayland. '
-                                'No Ubuntu 24.04, escolha Ubuntu na tela de login, sem a opção Xorg. '
-                                'A conversão pela linha de comando continua disponível.')
+            self.status.show_status(f'GNOME atual: {found}. A roda precisa do GNOME 46, 50 ou 51 com Wayland. '
+                                    'No Ubuntu 24.04, escolha Ubuntu na tela de login, sem a opção Xorg. '
+                                    'A janela do Cítrica converte normalmente sem a roda.')
         elif state.get('version') and not active:
-            self.status.setText('● Atualização instalada · o GNOME ainda executa a revisão anterior. '
-                                'Saia e entre na sessão para carregar a roda nova.')
+            self.status.show_status('Atualização instalada, mas o GNOME ainda usa a roda anterior. '
+                                    'Saia e entre na sessão para carregar a nova.')
+        elif active:
+            self.status.show_status('A roda está ativa no desktop.', 'success')
         else:
-            self.status.setText('● Integração ativa · roda disponível no desktop' if active else
-                                '○ Integração ainda não carregada nesta sessão. Instale e entre novamente no GNOME.')
+            self.status.show_status('A roda ainda não foi carregada nesta sessão. '
+                                    'Instale a integração, depois saia e entre novamente no GNOME.')
+        self.install.setText('Reinstalar a integração' if active else 'Instalar a integração')
+        # Until the wheel works, its installation is the first thing to do here.
+        self.general_layout.insertWidget(2 if active else 0, self.integration)
         if (extension_dir() / 'schemas/gschemas.compiled').exists():
             try:
                 key = shell_settings('toggle-wheel')[0]
@@ -217,13 +209,13 @@ class Settings(QDialog):
             try:
                 shell_settings('wheel-theme')
             except subprocess.CalledProcessError:
-                raise ValueError('Atualize a integração GNOME pelo botão Instalar integração '
+                raise ValueError('Atualize a integração pelo botão Instalar a integração, em Geral e atalhos, '
                                  'para habilitar a personalização da roda.') from None
             shell_settings('toggle-wheel', [accelerator])
             shell_settings('drag-key', 'super' if self.modifier.currentIndex() else 'shift')
             shell_settings('animations', self.animations.isChecked())
             shell_settings('wheel-theme', self.appearance.theme_id())
-            self.status.setText('Preferências salvas. Use o atalho ou arraste um arquivo e pressione a tecla configurada.')
+            self.status.show_status('Preferências salvas. Já valem para o próximo arraste.', 'success')
             return True
         except Exception as e:
             QMessageBox.warning(self, 'Verifique as preferências', str(e))
@@ -255,25 +247,91 @@ class ToolWorker(QThread):
             self.failed.emit(str(e))
 
 
-class Shelf(QDialog):
-    """A compact file shelf, without the converter window or a persistent drop window."""
-    def __init__(self, paths):
-        super().__init__()
-        self.paths = paths
-        self.setWindowTitle('Cítrica · prateleira')
-        layout = QVBoxLayout(self)
-        layout.addWidget(QLabel('Arraste para outro aplicativo:'))
-        for path in paths:
-            item = QPushButton(path.name)
-            item.pressed.connect(self.drag_files)
-            layout.addWidget(item)
+class ShelfItem(QFrame):
+    """Pick this up to drag its files into another application."""
 
-    def drag_files(self):
+    def __init__(self, paths, title, detail, icon):
+        super().__init__()
+        self.paths, self.origin = paths, None
+        self.setObjectName('card')
+        self.setCursor(Qt.CursorShape.OpenHandCursor)
+        row = QHBoxLayout(self)
+        row.setContentsMargins(13, 9, 13, 9)
+        row.setSpacing(12)
+        picture = QLabel()
+        picture.setPixmap(icon)
+        picture.setFixedSize(40, 40)
+        picture.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        row.addWidget(picture)
+        texts = QVBoxLayout()
+        texts.setSpacing(1)
+        for text, name in [(title, None), (detail, 'muted')]:
+            part = QLabel(text)
+            part.setTextFormat(Qt.TextFormat.PlainText)
+            part.setWordWrap(True)
+            if name:
+                part.setObjectName(name)
+            texts.addWidget(part)
+        row.addLayout(texts, 1)
+        self.setToolTip('\n'.join(str(path) for path in paths[:12]))
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.origin = event.position().toPoint()
+
+    def mouseReleaseEvent(self, _event):
+        self.origin = None
+
+    def mouseMoveEvent(self, event):
+        if self.origin is None or (event.position().toPoint() - self.origin).manhattanLength() < \
+                QApplication.startDragDistance():
+            return
+        self.origin = None
         mime = QMimeData()
-        mime.setUrls([QUrl.fromLocalFile(str(p)) for p in self.paths])
+        mime.setUrls([QUrl.fromLocalFile(str(path)) for path in self.paths])
         drag = QDrag(self)
         drag.setMimeData(mime)
+        drag.setPixmap(self.findChild(QLabel).pixmap())
         drag.exec(Qt.DropAction.CopyAction)
+
+
+class Shelf(QDialog):
+    """A compact file shelf, kept above other windows while the user finds the destination."""
+
+    def __init__(self, paths):
+        super().__init__(None, Qt.WindowType.WindowStaysOnTopHint)
+        self.paths = paths
+        self.setWindowTitle('Cítrica · prateleira')
+        self.setMinimumWidth(330)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(14, 13, 14, 14)
+        layout.setSpacing(8)
+        title = QLabel('Arraste para outro aplicativo')
+        title.setObjectName('heading')
+        layout.addWidget(title)
+        items = QWidget()
+        rows = QVBoxLayout(items)
+        rows.setContentsMargins(0, 0, 0, 0)
+        rows.setSpacing(8)
+        if len(paths) > 1:
+            rows.addWidget(ShelfItem(paths, f'Todos os {len(paths)} arquivos',
+                                     human_size(sum(path.stat().st_size for path in paths)),
+                                     line_icon('copy', 'accent_text', 28).pixmap(28, 28)))
+        for path in paths[:50]:
+            preview = QPixmap(selection_info([path])['preview'] or '')
+            icon = preview.scaled(40, 40, Qt.AspectRatioMode.KeepAspectRatio,
+                                  Qt.TransformationMode.SmoothTransformation) if not preview.isNull() else \
+                line_icon('document', 'muted', 28).pixmap(28, 28)
+            rows.addWidget(ShelfItem([path], path.name, human_size(path.stat().st_size), icon))
+        if len(paths) <= 5:
+            layout.addWidget(items)
+        else:
+            rows.addStretch()
+            scroll = QScrollArea()
+            scroll.setWidgetResizable(True)
+            scroll.setMinimumHeight(360)
+            scroll.setWidget(items)
+            layout.addWidget(scroll, 1)
 
 
 class ToolDialog(EditorDialog):
@@ -342,9 +400,9 @@ def file_action(tool, paths, *, resident=False):
 def launch_companion(args):
     app = QApplication.instance() or QApplication([])
     app.setApplicationName('Cítrica')
+    app.setDesktopFileName('io.github.GenissonEmilio.citrica')
     app.setWindowIcon(QIcon(str(ICON)))
-    app.setStyle('Fusion')
-    app.setStyleSheet(STYLE)
+    apply_style(app)
     paths = [p.expanduser().resolve() for p in args.files]
     if args.pick:
         files, _ = QFileDialog.getOpenFileNames(None, 'Escolher arquivos para a roda')
@@ -373,8 +431,16 @@ def launch_companion(args):
                 QMessageBox.warning(None, 'Cítrica', str(e))
                 return 1
         window = ToolDialog(args.tool, paths)
-    else:
+    elif args.settings:
         window = Settings()
+    else:
+        from citrica.gui import MainWindow
+        window = MainWindow()
+        window.set_files(paths)
+        # The window can finish closing after it is hidden, when its last
+        # background reader stops. Open tool dialogs keep the application alive.
+        window.finished.connect(lambda _code: None if any(
+            other.isVisible() for other in app.topLevelWidgets() if other is not window) else app.quit())
     window.show()
     if args.screenshot:
         from PySide6.QtCore import QTimer
@@ -383,7 +449,7 @@ def launch_companion(args):
             app.quit()
         QTimer.singleShot(400, capture)
     result = app.exec()
-    if isinstance(window, EditorDialog):
+    if hasattr(window, 'prepare_shutdown'):
         window.prepare_shutdown()
     # Destroy the entire widget tree before PySide's QApplication teardown.
     # Leaving Python-reference cycles for its atexit wrapper traversal can

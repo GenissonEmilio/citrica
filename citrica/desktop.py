@@ -17,7 +17,7 @@ from citrica.runtime import external_environment
 
 UUID = "citrica@genissonemilio.github.io"
 SHELL_VERSION = 3
-SHELL_REVISION = 4
+SHELL_REVISION = 5
 DESKTOP_PATH = "/io/github/GenissonEmilio/Citrica/Desktop"
 DESKTOP_NAME = "io.github.GenissonEmilio.Citrica.Desktop"
 SUPPORTED_SHELLS = {46, 50, 51}
@@ -140,7 +140,7 @@ if u not in v: s.set_strv('enabled-extensions',v+[u]); Gio.Settings.sync()
             "requires_login": result.returncode != 0 or not active}
 
 
-def request(payload):
+def request(payload, cancel=None):
     paths = [Path(p).expanduser().resolve() for p in payload.get("paths", [])]
     if len(paths) > 1000:
         raise ValueError("Limite de 1000 arquivos por seleção.")
@@ -160,12 +160,14 @@ def request(payload):
         return {"items": entries(mode), "selection": selection_info(paths)}
     if payload["op"] == "convert":
         outputs, errors = [], []
+        cancel = cancel or threading.Event()
         def progress(source, results, error):
             outputs.extend(str(p) for p in results)
-            if error:
+            if error and not cancel.is_set():
                 errors.append(f"{source.name}: {error}")
-        batch(paths, payload["format"], None, Options(), threading.Event(), progress)
-        return {"outputs": outputs, "errors": errors}
+        batch(paths, payload["format"], None, Options(), cancel, progress)
+        joined = len(paths) if joins_images(paths, payload["format"]) else 0
+        return {"outputs": outputs, "errors": errors, "cancelled": cancel.is_set(), "joined": joined}
     if payload['op'] == 'tool':
         from citrica.tools import execute
         result = execute(payload['tool'], paths, payload.get('params', {}))

@@ -1,5 +1,7 @@
 import os
+import shutil
 import subprocess
+import sys
 import time
 from pathlib import Path
 from unittest.mock import patch
@@ -120,3 +122,23 @@ def test_escape_during_tool_work_requests_cancel_without_destroying_thread(tmp_p
         app.processEvents()
         QTest.keyClick(dialog, Qt.Key.Key_Escape)
         assert not dialog.isVisible()
+
+
+@pytest.mark.skipif(sys.platform == 'win32' or not shutil.which('ffmpeg'), reason='POSIX signal and FFmpeg')
+def test_desktop_conversion_stops_cleanly_on_terminate(tmp_path):
+    """The notification's Cancelar sends SIGTERM to the backend process."""
+    import json
+    import signal
+    source = tmp_path / 'video.mp4'
+    subprocess.run(['ffmpeg', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=1280x720:rate=30:duration=60',
+                    '-c:v', 'libx264', '-preset', 'ultrafast', str(source)], check=True)
+    payload = json.dumps({'op': 'convert', 'paths': [str(source)], 'format': 'webm'})
+    process = subprocess.Popen([sys.executable, '-m', 'citrica', '--desktop-request', payload],
+                               stdout=subprocess.PIPE, text=True, cwd=Path(__file__).resolve().parents[1])
+    deadline = time.monotonic() + 20
+    while not list(tmp_path.glob('.citrica-*/*.webm')) and time.monotonic() < deadline:
+        time.sleep(.05)
+    process.send_signal(signal.SIGTERM)
+    output, _ = process.communicate(timeout=15)
+    assert json.loads(output) == {'outputs': [], 'errors': [], 'cancelled': True, 'joined': 0}
+    assert [path.name for path in tmp_path.iterdir()] == ['video.mp4']

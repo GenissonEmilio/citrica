@@ -9,13 +9,12 @@ import threading
 from contextlib import contextmanager
 from pathlib import Path
 
-from PySide6.QtCore import QCoreApplication, QEvent, QObject, QPoint, QThread, QTimer, Signal, Slot
+from PySide6.QtCore import QCoreApplication, QEvent, QObject, QPoint, Qt, QThread, QTimer, Signal, Slot
 from PySide6.QtGui import QAction, QCursor, QIcon
 from PySide6.QtNetwork import QLocalServer
 from PySide6.QtWidgets import (
-    QApplication, QCheckBox, QComboBox, QDialog, QFileDialog, QFormLayout, QHBoxLayout,
-    QLabel, QLineEdit, QMenu, QMessageBox, QPushButton, QScrollArea, QSystemTrayIcon, QTabWidget,
-    QVBoxLayout, QWidget,
+    QApplication, QCheckBox, QComboBox, QDialog, QFileDialog, QFormLayout, QLabel, QMenu, QMessageBox,
+    QPushButton, QScrollArea, QSystemTrayIcon,
 )
 
 from citrica import __version__
@@ -23,11 +22,14 @@ from citrica.appearance import WheelAppearancePicker
 from citrica.companion import Shelf, ToolDialog, file_action
 from citrica.core import Options, batch, dependencies, joins_images
 from citrica.desktop import request
-from citrica.gui import ICON, STYLE
+from citrica.feedback import ProgressCard, result_title
+from citrica.gui import MainWindow
 from citrica.runtime import package_report
+from citrica.settings_ui import ShortcutField, card, gesture_card, scroll_page, settings_frame
+from citrica.style import ICON, apply_style
 from citrica.windows import config, package
 from citrica.windows.ipc import MAX_REQUEST, send, server_name
-from citrica.windows.wheel import CENTER, SIZE, Wheel, hit_test
+from citrica.windows.wheel import CENTER, MODES, SIZE, Wheel, hit_test
 
 QA = logging.getLogger('citrica.qa')
 
@@ -77,14 +79,16 @@ def qa_tracebacks(args):
 class Job(QThread):
     result = Signal(object)
     failed = Signal(str)
+    step = Signal(int, int, str)
 
-    def __init__(self, operation):
+    def __init__(self, operation, reports=False):
         super().__init__()
-        self.operation, self.cancel = operation, threading.Event()
+        self.operation, self.reports, self.cancel = operation, reports, threading.Event()
 
     def run(self):
         try:
-            self.result.emit(self.operation(self.cancel))
+            report = (self.step.emit,) if self.reports else ()
+            self.result.emit(self.operation(self.cancel, *report))
         except Exception as error:
             logging.getLogger('citrica').exception('Operação local falhou')
             self.failed.emit(str(error))
@@ -94,69 +98,55 @@ class Settings(QDialog):
     def __init__(self, desktop):
         super().__init__()
         self.desktop = desktop
-        self.setWindowTitle('Cítrica · configurações')
-        available = self.screen().availableGeometry()
-        self.resize(min(590, available.width() - 32), min(700, available.height() - 64))
-        layout = QVBoxLayout(self)
-        title = QLabel('Cítrica · direto no seu arquivo')
-        title.setStyleSheet('font-size:23px;font-weight:bold;')
-        layout.addWidget(title)
-        note = QLabel('Arraste um arquivo no Explorer e pressione Shift.\n'
-                      'Alt: ferramentas · Ctrl: ações · Esc: cancelar.')
-        note.setWordWrap(True)
-        self.status = QLabel('O Cítrica continua na bandeja ao fechar esta janela.')
-        if getattr(desktop.native, 'elevated', False):
-            self.status.setText('Executando como administrador: o Windows pode bloquear arrastes do Explorer. '
-                                'Feche pela bandeja e abra o Cítrica com permissões normais.')
-        self.status.setWordWrap(True)
-        self.tabs = QTabWidget()
-        self.tabs.setObjectName('SettingsTabs')
-        general = QWidget()
-        general_layout = QVBoxLayout(general)
-        general_layout.addWidget(note)
+        general, layout = scroll_page()
+        gestures, keycaps = gesture_card()
+        layout.addWidget(gestures)
+        wheel, wheel_layout = card('Roda')
         form = QFormLayout()
-        self.shortcut = QLineEdit(desktop.settings['shortcut'])
-        self.shortcut.setAccessibleName('Atalho global para mostrar a roda')
-        form.addRow('Mostrar a roda', self.shortcut)
+        form.setHorizontalSpacing(14)
+        form.setVerticalSpacing(10)
+        self.shortcut = ShortcutField(desktop.settings['shortcut'])
+        form.addRow('Abrir a roda com', self.shortcut)
         self.modifier = QComboBox()
         self.modifier.addItems(['Shift', 'Win'])
+        self.modifier.setAccessibleName('Tecla para converter durante o arraste')
+        self.modifier.currentTextChanged.connect(keycaps['Shift'].setText)
         self.modifier.setCurrentText(desktop.settings['drag_key'])
-        form.addRow('Durante o arraste', self.modifier)
+        form.addRow('Converter ao arrastar', self.modifier)
         self.animations = QCheckBox('Animar a roda')
         self.animations.setChecked(desktop.settings['animations'])
         form.addRow('', self.animations)
         self.startup = QCheckBox('Iniciar na bandeja ao entrar no Windows')
         self.startup.setChecked(config.startup_enabled() if sys.platform == 'win32' else False)
         form.addRow('', self.startup)
-        general_layout.addLayout(form)
-        self.tabs.addTab(general, 'Geral e atalhos')
+        wheel_layout.addLayout(form)
+        layout.addWidget(wheel)
+        support, support_layout = card('Motores e suporte')
+        info = dependencies()
+        details = QLabel('Tudo é processado neste computador e os originais são preservados.\n'
+                         f"FFmpeg: {'disponível' if info['ffmpeg'] else 'não encontrado'} · "
+                         f"LibreOffice: {'disponível' if info['libreoffice'] else 'opcional, não encontrado'}")
+        details.setObjectName('muted')
+        details.setWordWrap(True)
+        support_layout.addWidget(details)
+        diagnostics = QPushButton('Salvar diagnóstico para suporte')
+        diagnostics.setAutoDefault(False)
+        diagnostics.clicked.connect(self.diagnostics)
+        support_layout.addWidget(diagnostics, 0, Qt.AlignmentFlag.AlignLeft)
+        layout.addWidget(support)
+        layout.addStretch()
         self.appearance = WheelAppearancePicker(desktop.settings.get('wheel_theme', 'classic'))
         appearance_scroll = QScrollArea()
         appearance_scroll.setWidgetResizable(True)
         appearance_scroll.setWidget(self.appearance)
-        self.tabs.addTab(appearance_scroll, 'Personalizar a roda')
-        layout.addWidget(self.tabs, 1)
-        layout.addWidget(self.status)
-        row = QHBoxLayout()
-        save = QPushButton('Salvar preferências')
-        save.setObjectName('SavePreferences')
-        save.clicked.connect(self.save)
-        test = QPushButton('Salvar e testar roda')
-        test.setObjectName('SaveAndTestWheel')
-        test.clicked.connect(self.test)
-        row.addWidget(save)
-        row.addWidget(test)
-        layout.addLayout(row)
-        diagnostics = QPushButton('Salvar diagnóstico para suporte')
-        diagnostics.clicked.connect(self.diagnostics)
-        general_layout.addWidget(diagnostics)
-        info = dependencies()
-        details = QLabel('Processamento local · originais preservados.\n'
-                         f"FFmpeg: {'disponível' if info['ffmpeg'] else 'não encontrado'} · "
-                         f"LibreOffice: {'disponível' if info['libreoffice'] else 'opcional, não encontrado'}")
-        details.setWordWrap(True)
-        general_layout.addWidget(details)
-        general_layout.addStretch()
+        self.tabs, self.status = settings_frame(self, general, appearance_scroll, save=self.save, test=self.test)
+        if getattr(desktop.native, 'elevated', False):
+            self.status.show_status('Executando como administrador: o Windows pode bloquear arrastes do Explorer. '
+                                    'Feche pela bandeja e abra o Cítrica com permissões normais.', 'danger')
+        elif desktop.hotkey_error:
+            self.status.show_status(desktop.hotkey_error, 'danger')
+        else:
+            self.status.show_status('O Cítrica continua na bandeja ao fechar esta janela.')
 
     def save(self):
         try:
@@ -165,7 +155,7 @@ class Settings(QDialog):
                 'wheel_theme': self.appearance.theme_id()})
             if sys.platform == 'win32':
                 config.set_startup(self.startup.isChecked())
-            self.status.setText('Preferências salvas. O atalho e a tecla de arraste já estão ativos.')
+            self.status.show_status('Preferências salvas. O atalho e a tecla de arraste já estão ativos.', 'success')
             return True
         except Exception as error:
             QMessageBox.warning(self, 'Verifique as preferências', str(error))
@@ -187,7 +177,7 @@ class Settings(QDialog):
                     'preferences': self.desktop.settings}
             data['desktop'].pop('paths', None)
             Path(name).write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding='utf-8')
-            self.status.setText('Diagnóstico salvo.')
+            self.status.show_status('Diagnóstico salvo.', 'success')
 
 
 class Desktop(QObject):
@@ -213,6 +203,10 @@ class Desktop(QObject):
         self.wheel.chosen.connect(self.apply)
         self.wheel.cancelled.connect(self.hide_wheel)
         self.wheel.pickFiles.connect(self.pick)
+        self.wheel.modeChosen.connect(self.choose_mode)
+        self.progress = ProgressCard()
+        self.progress.cancelled.connect(self.cancel_conversion)
+        self.conversion = None
         if native_factory is None:
             from citrica.windows.native import NativeDesktop
             native_factory = NativeDesktop
@@ -230,14 +224,15 @@ class Desktop(QObject):
         self.tray = QSystemTrayIcon(QIcon(str(ICON)), self)
         self.tray.setToolTip('Cítrica · arraste e pressione Shift')
         menu = QMenu()
-        for title, action in [('Mostrar roda', lambda: self.show_wheel([])), ('Escolher arquivos', self.pick),
+        for title, action in [('Abrir o Cítrica', self.show_home), ('Mostrar roda', lambda: self.show_wheel([])),
+                              ('Escolher arquivos para a roda', self.pick),
                               ('Configurações', self.show_settings), ('Sair', self.quit)]:
             item = QAction(title, menu)
             item.triggered.connect(action)
             menu.addAction(item)
         self.tray.setContextMenu(menu)
         self.menu = menu
-        self.tray.activated.connect(lambda reason: self.show_settings()
+        self.tray.activated.connect(lambda reason: self.show_home()
                                    if reason == QSystemTrayIcon.ActivationReason.DoubleClick else None)
         self.tray.show()
         self.server = QLocalServer(self)
@@ -291,6 +286,8 @@ class Desktop(QObject):
             QTimer.singleShot(0, self.pick)
         elif op == 'settings':
             QTimer.singleShot(0, self.show_settings)
+        elif op == 'home':
+            QTimer.singleShot(0, self.show_home)
         elif op == 'quit':
             QTimer.singleShot(0, self.quit)
         else:
@@ -310,8 +307,11 @@ class Desktop(QObject):
                 'shortcut': self.settings['shortcut'], 'hotkey_active': not bool(self.hotkey_error),
                 'hotkey_error': self.hotkey_error, 'last_message': self.last_message}
 
-    def job(self, operation, done, failed=None):
-        job = Job(operation)
+    def job(self, operation, done, failed=None, step=None):
+        """``step`` receives (done, total, name); its operation takes a reporter too."""
+        job = Job(operation, bool(step))
+        if step:
+            job.step.connect(step)
         job.on_done = done
         job.on_failed = failed or (lambda error: self.notify('Cítrica · falha', error))
         self.jobs.add(job)
@@ -319,6 +319,7 @@ class Desktop(QObject):
         job.failed.connect(self._job_error)
         job.finished.connect(self._job_finished)
         job.start()
+        return job
 
     @Slot(object)
     def _job_result(self, result):
@@ -363,8 +364,9 @@ class Desktop(QObject):
 
     def show_wheel(self, paths, mode='convert', dragging=False, verified=True):
         if self.busy or self._quitting:
-            self.notify('Cítrica', 'Aguarde a conversão em andamento.')
+            self.notify('Cítrica', 'Aguarde a conversão em andamento ou cancele no canto da tela.')
             return
+        self.progress.hide()
         paths = list(dict.fromkeys(Path(p).resolve() for p in paths))
         if len(paths) > 1000 or any(not p.is_file() for p in paths):
             self.notify('Cítrica', 'Selecione até 1000 arquivos locais existentes.')
@@ -416,7 +418,8 @@ class Desktop(QObject):
                 'label': f'Mais · {self.page+1}/{pages}', 'kind': 'page'}]
         else:
             current = items
-        self.wheel.set_palette(self.paths, current, self.palette['selection'])
+        modes = [mode for mode, _title in MODES if self.palette['modes'].get(mode)]
+        self.wheel.set_palette(self.paths, current, self.palette['selection'], self.mode, modes)
         if not items:
             self.notify('Cítrica', 'Nenhuma operação disponível para este tipo de arquivo.')
         if self.pending_drop and self.pending_drop[0] == self.generation:
@@ -427,6 +430,11 @@ class Desktop(QObject):
                 self.apply(current[selected])
             else:
                 self.hide_wheel()
+
+    def choose_mode(self, mode):
+        """A tab of the open wheel, by click, keyboard or while dragging over it."""
+        self.mode, self.page = mode, 0
+        self.render()
 
     def observe_offer(self, formats):
         self.offer_formats = [str(f)[:200] for f in formats[:64]]
@@ -576,29 +584,38 @@ class Desktop(QObject):
             QTimer.singleShot(0, action)
             return
         self.busy = True
-        self.notify('Cítrica', f"Convertendo {len(paths)} arquivo(s) para {item['label']}…")
-        def work(cancel):
-            outputs, errors = [], []
+        joined = len(paths) if joins_images(paths, item['id']) else 0
+        self.progress.start(item['label'], paths, joined)
+        def work(cancel, report):
+            outputs, errors, done = [], [], 0
             def progress(source, results, error):
+                nonlocal done
+                done += 1
                 outputs.extend(results)
-                if error:
+                if error and not cancel.is_set():
                     errors.append(f'{source.name}: {error}')
+                report(done, len(paths), source.name)
             batch(paths, item['id'], None, Options(), cancel, progress)
-            return {'outputs': outputs, 'errors': errors}
+            return {'outputs': outputs, 'errors': errors, 'cancelled': cancel.is_set()}
         def done(result):
-            self.busy = False
-            self.counts['converted'] += len(result['outputs'])
-            self.counts['errors'] += len(result['errors'])
-            self.notify('Cítrica · falha' if result['errors'] else 'Cítrica · concluído',
-                        '\n'.join(result['errors']) if result['errors'] else
-                        f"{len(paths)} imagens reunidas em {result['outputs'][0].name}, junto ao original."
-                        if joins_images(paths, item['id']) else
-                        f"{len(result['outputs'])} arquivo(s) salvo(s) junto ao original.")
+            outputs, errors = result['outputs'], result['errors']
+            self.busy, self.conversion = False, None
+            self.counts['converted'] += len(outputs)
+            self.counts['errors'] += len(errors)
+            self.last_message = '\n'.join(errors) or result_title(outputs, joined)
+            if not self._quitting:
+                self.progress.finish(outputs, errors, result['cancelled'], joined)
         def failed(error):
-            self.busy = False
+            self.busy, self.conversion = False, None
             self.counts['errors'] += 1
-            self.notify('Cítrica · falha', error)
-        self.job(work, done, failed)
+            self.last_message = error
+            if not self._quitting:
+                self.progress.finish([], [error])
+        self.conversion = self.job(work, done, failed, self.progress.step)
+
+    def cancel_conversion(self):
+        if self.conversion:
+            self.conversion.cancel.set()
 
     def keep_window(self, window):
         self.windows.add(window)
@@ -610,6 +627,17 @@ class Desktop(QObject):
         window.show()
         window.raise_()
         window.activateWindow()
+
+    def show_home(self):
+        """The full window: the same operations, with the files in view."""
+        existing = next((w for w in self.windows if isinstance(w, MainWindow)), None)
+        if existing:
+            existing.showNormal()
+            existing.raise_()
+            existing.activateWindow()
+            return
+        state = (False, 'Atalho indisponível') if self.hotkey_error else (True, f"Roda: {self.settings['shortcut']}")
+        self.keep_window(MainWindow(keep=self.keep_window, wheel_state=state, show_settings=self.show_settings))
 
     def show_settings(self):
         if self.hotkey_error:
@@ -667,6 +695,7 @@ class Desktop(QObject):
         self.server.close()
         self.tray.hide()
         self.wheel.hide()
+        self.progress.hide()
 
     def prepare_shutdown(self):
         """Join editor threads and destroy widgets before QApplication teardown."""
@@ -681,6 +710,7 @@ class Desktop(QObject):
                 window.prepare_shutdown()
             window.deleteLater()
         self.wheel.deleteLater()
+        self.progress.deleteLater()
         self.menu.deleteLater()
         self.deleteLater()
         QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
@@ -703,8 +733,7 @@ def _launch(args):
     app.setApplicationName('Cítrica')
     app.setOrganizationName('GenissonEmilio')
     app.setWindowIcon(QIcon(str(ICON)))
-    app.setStyle('Fusion')
-    app.setStyleSheet(STYLE)
+    apply_style(app)
     app.setQuitOnLastWindowClosed(False)
     from logging.handlers import RotatingFileHandler
     log_dir = (package.application_paths()['local_cache'] / 'Citrica/Logs' if package.package_family_name()
@@ -719,7 +748,8 @@ def _launch(args):
         QMessageBox.warning(None, 'Cítrica · falha', str(error) + '\nUse as configurações para salvar um diagnóstico.')
     sys.excepthook = report_exception
     payload = ({'op': 'show', 'paths': [str(p.resolve()) for p in args.files]} if args.files or args.wheel or args.dock
-               else {'op': 'pick'} if args.pick else {'op': 'status'} if args.background else {'op': 'settings'})
+               else {'op': 'pick'} if args.pick else {'op': 'status'} if args.background
+               else {'op': 'settings'} if args.settings else {'op': 'home'})
     existing = send(payload)
     if existing is not None:
         return 1 if existing.get('error') else 0
@@ -729,7 +759,7 @@ def _launch(args):
         desktop.dispatch(payload)
     if args.screenshot:
         def capture():
-            window = next((w for w in desktop.windows if isinstance(w, Settings)), None)
+            window = next((w for w in desktop.windows if isinstance(w, (Settings, MainWindow))), None)
             if window:
                 window.grab().save(str(args.screenshot))
             desktop.quit()

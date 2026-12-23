@@ -207,7 +207,7 @@ def test_gnome_bridge_and_cli_join_images(tmp_path, monkeypatch, capsys):
     assert pdf_label([str(first), str(second)]) == "PDF único"
     assert pdf_label([str(first)]) == "PDF"
     result = request({"op": "convert", "format": "pdf", "paths": [str(second), str(first)]})
-    assert result == {"outputs": [str(tmp_path / "imagens.pdf")], "errors": []}
+    assert result == {"outputs": [str(tmp_path / "imagens.pdf")], "errors": [], "cancelled": False, "joined": 2}
     # The command line keeps the typed order, and --to still converts one by one.
     monkeypatch.setattr(sys, "argv", ["citrica", str(second), str(first), "--merge-pdf"])
     assert main() == 0

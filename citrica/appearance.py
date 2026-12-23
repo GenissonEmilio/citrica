@@ -35,7 +35,7 @@ class WheelAppearancePicker(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(4, 8, 4, 8)
         title = QLabel('A roda, do seu jeito')
-        title.setStyleSheet('font-size:19px;font-weight:700;')
+        title.setObjectName('heading')
         layout.addWidget(title)
         intro = QLabel('Escolha um estilo. A miniatura, os atalhos e os setores continuam no mesmo lugar.')
         intro.setWordWrap(True)
@@ -69,18 +69,9 @@ class WheelAppearancePicker(QWidget):
         note = QLabel('Aquarela e Vidro claro deixam o desktop aparecer. Os rótulos têm fundo próprio '
                       'para manter a leitura.')
         note.setWordWrap(True)
-        note.setStyleSheet('font-size:11px;color:#6c7783;')
+        note.setObjectName('muted')
         layout.addWidget(note)
         layout.addStretch()
-        self.setStyleSheet('''
-            #WheelAppearancePicker QToolButton {
-                background:#e6ebf0;color:#202b35;border:2px solid transparent;
-                border-radius:12px;padding:4px;font-size:12px;font-weight:600;
-            }
-            #WheelAppearancePicker QToolButton:hover {border-color:#a8b7c5;}
-            #WheelAppearancePicker QToolButton:checked {border-color:#ed713d;background:#fff0e7;}
-            #WheelAppearancePicker QToolButton:focus {border-color:#126eab;}
-        ''')
         self.set_theme(theme)
 
     def theme_id(self):

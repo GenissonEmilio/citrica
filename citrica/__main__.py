@@ -61,9 +61,13 @@ def main():
             print(str(error), file=sys.stderr)
             return 1
     if args.desktop_request:
+        import signal
         from citrica.desktop import request
+        # "Cancelar" in the desktop notification: finish cleanly, without partial files.
+        cancel = threading.Event()
+        signal.signal(signal.SIGTERM, lambda *_: cancel.set())
         try:
-            print(json.dumps(request(json.loads(args.desktop_request)), ensure_ascii=False))
+            print(json.dumps(request(json.loads(args.desktop_request), cancel), ensure_ascii=False))
             return 0
         except Exception as e:
             print(json.dumps({"error": str(e)}, ensure_ascii=False))
@@ -157,10 +161,7 @@ def main():
     if sys.platform == 'win32':
         from citrica.windows.app import launch
         return launch(args)
-    if args.screenshot:
-        from citrica.gui import launch
-        return launch(args.files, False, False, args.screenshot)
-    if args.dock or args.wheel or args.files:
+    if (args.dock or args.wheel or args.files) and not args.screenshot:
         from citrica.companion import show_wheel
         try:
             show_wheel(args.files)
