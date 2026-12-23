@@ -28,7 +28,8 @@ def main():
     parser.add_argument("--wheel", action="store_true", help="abre o menu radial para os arquivos")
     parser.add_argument("--formats", action="store_true", help="lista saídas disponíveis para os arquivos")
     parser.add_argument("--doctor", action="store_true", help="mostra dependências e ambiente")
-    parser.add_argument("--merge-pdf", action="store_true")
+    parser.add_argument("--merge-pdf", action="store_true",
+                        help="une PDFs, ou junta imagens em um único PDF, na ordem informada")
     parser.add_argument("--install-integrations", action="store_true")
     parser.add_argument("--screenshot", type=Path, help=argparse.SUPPRESS)
     parser.add_argument("--settings", action="store_true", help="configurações e atalhos do desktop")
@@ -128,7 +129,10 @@ def main():
         failures = 0
         try:
             if args.merge_pdf:
-                for path in merge_pdfs(args.files, args.output, cancel):
+                from citrica.core import family, images_to_pdf
+                images = all(family(path) == "image" for path in args.files)
+                for path in (images_to_pdf(args.files, args.output, opts, cancel) if images else
+                             merge_pdfs(args.files, args.output, cancel)):
                     print(path)
             else:
                 for source in args.files:

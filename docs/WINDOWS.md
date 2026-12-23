@@ -31,7 +31,9 @@ Se algum pacote não carregar, `citrica --doctor` (ou `citrica-cli.exe --doctor`
 2. Pressione **Shift**. A roda aparece perto do ponteiro.
 3. Continue o movimento até o setor **JPG**, por exemplo, e solte o mouse.
 4. Confira a cópia ao lado do arquivo original. O original deve continuar intacto.
-5. Abra novamente com **Ctrl+Alt+C**. A roda deve estar vazia.
+5. Clique na área de trabalho e abra novamente com **Ctrl+Alt+C**. A roda deve estar vazia.
+
+Para juntar várias imagens em um PDF, selecione-as no Explorer, pressione **Ctrl+Alt+C** e escolha **PDF único**. Arrastar a seleção com Shift ou usar **Enviar para → Cítrica** leva à mesma opção. O atalho lê a seleção da janela do Explorer em primeiro plano; arquivos selecionados na área de trabalho precisam ser arrastados ou enviados.
 
 **Alt** durante o arraste abre ferramentas; **Ctrl** abre ações. **Esc** cancela. Setas e Enter também permitem selecionar/aplicar uma opção. Sem arquivo, clique no centro da roda para escolher arquivos. O atalho global, a tecla de arraste, a animação e a inicialização com o Windows são configuráveis. Conflitos de atalho são informados ao salvar.
 
@@ -66,7 +68,8 @@ Use cópias de arquivos de teste numa pasta com espaços e acentos no nome. Regi
 - [ ] Sem instalar Office, FFmpeg ou Tesseract no sistema, conferir as opções de DOCX/ODT, XLSX/CSV, PPTX, vídeo e áudio. Converter um PDF com texto para DOCX e editar o texto no Word/LibreOffice.
 - [ ] Tocar Ctrl com o mouse parado durante o arraste: a roda de ações deve carregar. Repetir com Alt e Shift.
 - [ ] Repetir com vários arquivos selecionados e com um arquivo da área de trabalho.
-- [ ] Abrir por Ctrl+Alt+C após converter: nenhum arquivo, miniatura ou formato antigo deve permanecer.
+- [ ] Selecionar três imagens no Explorer, tocar Ctrl+Alt+C e escolher PDF único: um `imagens.pdf` com três páginas, na ordem dos nomes. Repetir com duas abas abertas na mesma janela.
+- [ ] Abrir por Ctrl+Alt+C após converter, sem seleção no Explorer: nenhum arquivo, miniatura ou formato antigo deve permanecer.
 - [ ] Cancelar com Esc; tentar uma imagem corrompida; reabrir vazia em ambos os casos.
 - [ ] Verificar a aparência, abertura, hover e fechamento, inclusive em outro monitor/escala quando disponível.
 - [ ] Alt → Recortar, salvar uma cópia e conferir a área. Ctrl → Copiar caminho; conferir ao colar no Bloco de Notas.

@@ -242,8 +242,11 @@ def main():
     source_tools.write_bytes(source_pdf.read_bytes())
     source_image = fixture('image', 'Citrica-image.png')
     Image.new('RGB', (320, 200), 'orange').save(source_image)
+    photos = [fixture('photos', f'Citrica-photo{index}.png') for index in (1, 2, 10)]
+    for width, path in zip((101, 102, 110), photos):
+        Image.new('RGB', (width, 60), 'orange').save(path)
     originals = {p: hashlib.sha256(p.read_bytes()).digest()
-                 for p in [source_docx, source_pdf, source_image, source_tools]}
+                 for p in [source_docx, source_pdf, source_image, source_tools, *photos]}
     engine_examples = []
     if arguments.bundled_engines:
         from engine_parity import FORMATS, fixtures, run
@@ -300,18 +303,15 @@ def main():
         user.SetForegroundWindow(hwnd)
         pause(.5)
 
-        def drag(path, mode, vk, target, formats=None):
-            nonlocal stage
-            stage = f'select:{path.suffix}:{mode}'
-            print(f'Explorer: selecionar {path.name}; modo {mode}.', flush=True)
+        def navigate(parent):
             # In the shared-folder regression, stay in the same view while
             # conversion outputs arrive and Explorer asynchronously sorts them.
-            if Path(window.Document.Folder.Self.Path) != path.parent:
-                window.Navigate(str(path.parent))
+            if Path(window.Document.Folder.Self.Path) != parent:
+                window.Navigate(str(parent))
             until = time.monotonic()+10
             while time.monotonic() < until:
                 try:
-                    if Path(window.Document.Folder.Self.Path) == path.parent:
+                    if Path(window.Document.Folder.Self.Path) == parent:
                         break
                 except (AttributeError, pythoncom.com_error):
                     pass
@@ -319,6 +319,52 @@ def main():
             else:
                 raise AssertionError('Explorer não navegou para a pasta do arquivo de teste')
             pause(.4)
+
+        def join_selected_photos():
+            """Select several images, press the global shortcut and click PDF: one document."""
+            nonlocal stage
+            stage = 'shortcut:select'
+            navigate(photos[0].parent)
+            user.SetWindowPos(hwnd, None, 0, 0, 0, 0, 0x43)
+            user.SetForegroundWindow(hwnd)
+            pause()
+            assert user.GetForegroundWindow() == hwnd, 'The Explorer window is not in the foreground'
+            for index, path in enumerate(reversed(photos)):
+                # The first call clears any previous selection; the others extend it.
+                window.Document.SelectItem(window.Document.Folder.ParseName(path.name), 1|4|8|16 if not index else 1)
+            pause(.3)
+            assert {Path(item.Path) for item in window.Document.SelectedItems()} == set(photos)
+            stage = 'shortcut:open'
+            previous = request({'op': 'status'})['counts']['converted']
+            for vk in [0x11, 0x12, ord('C')]:
+                key(vk, True)
+                pause(.06)
+            for vk in [ord('C'), 0x12, 0x11]:
+                key(vk, False)
+                pause(.06)
+            wheel = wait(lambda s: s['visible'] and any(i['id'] == 'pdf' for i in s['items']))
+            assert set(wheel['paths']) == {str(path) for path in photos}
+            index = next(i for i, item in enumerate(wheel['items']) if item['id'] == 'pdf')
+            assert wheel['items'][index]['label'] == 'PDF único'
+            angle = -math.pi/2 + index*math.tau/len(wheel['items'])
+            ox, oy = wheel['origin']
+            QCursor.setPos(QPoint(round(ox+190+122*math.cos(angle)), round(oy+190+122*math.sin(angle))))
+            wait(lambda s: s['selected'] == index)
+            app.primaryScreen().grabWindow(0, ox-10, oy-10, 400, 435).save(
+                str(ROOT/f'release/citrica-windows-explorer-shortcut-images-{run_id}.png'))
+            stage = 'shortcut:join'
+            button(True)
+            button(False)
+            wait(lambda s: not s['busy'] and s['counts']['converted'] == previous + 1)
+            with pymupdf.open(photos[0].with_name('imagens.pdf')) as output:
+                assert [round(page.rect.width) for page in output] == [101, 102, 110]
+            report['cases']['shortcut_selection_images_joined_pdf'] = True
+
+        def drag(path, mode, vk, target, formats=None):
+            nonlocal stage
+            stage = f'select:{path.suffix}:{mode}'
+            print(f'Explorer: selecionar {path.name}; modo {mode}.', flush=True)
+            navigate(path.parent)
             # Select through Explorer's own view, then perform a physical drag
             # starting at the file's actual UI Automation rectangle.
             for attempt in range(6):
@@ -388,18 +434,20 @@ def main():
             print('Explorer: botão liberado.', flush=True)
             return verified
 
+        join_selected_photos()
+        converted = request({'op': 'status'})['counts']['converted']
         drag(source_image, 'actions', 0x11, 'copy_path')
         wait(lambda s: not s['visible'])
         pause(.2)
         assert app.clipboard().text() == str(source_image)
         report['cases']['ctrl_actions_stationary_activation'] = True
         drag(source_docx, 'convert', 0x10, 'pdf')
-        wait(lambda s: not s['busy'] and s['counts']['converted'] == 1)
+        wait(lambda s: not s['busy'] and s['counts']['converted'] == converted + 1)
         with pymupdf.open(source_docx.with_suffix('.pdf')) as output:
             assert 'Citrica real Explorer without LibreOffice' in unicodedata.normalize('NFKC', output[0].get_text())
         report['cases']['docx_pdf_without_office'] = True
         drag(source_pdf, 'convert', 0x10, 'docx')
-        wait(lambda s: not s['busy'] and s['counts']['converted'] == 2)
+        wait(lambda s: not s['busy'] and s['counts']['converted'] == converted + 2)
         assert any('Citrica Explorer PDF to editable DOCX' in p.text
                    for p in Document(source_pdf.with_suffix('.docx')).paragraphs)
         report['cases']['pdf_docx_editable'] = True

@@ -166,7 +166,7 @@ def test_image_collections_reject_animation(tmp_path, tool):
     source = tmp_path / 'animated.gif'
     Image.new('RGB', (20, 20), 'red').save(source, save_all=True,
         append_images=[Image.new('RGB', (20, 20), 'blue')], duration=100, loop=0)
-    with pytest.raises(ConversionError, match='animadas'):
+    with pytest.raises(ConversionError, match='(?i)animada'):
         execute(tool, [source])
     assert source.is_file() and not list(tmp_path.glob('.citrica-*'))
 

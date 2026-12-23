@@ -2,6 +2,7 @@
 import json
 import math
 import os
+import threading
 import time
 import unicodedata
 
@@ -42,6 +43,9 @@ class FakeNative(QObject):
 
     def left_down(self):
         return False
+
+    def foreground(self):
+        return 0
 
     def close(self):
         pass
@@ -335,6 +339,42 @@ def test_windows_fast_drop_waits_for_slow_palette(desktop, tmp_path, monkeypatch
     spin_until(lambda: desktop.counts['converted'] == 1 and not desktop.busy)
     assert Image.open(next(tmp_path.glob('*.jpg'))).size == (320, 200)
     assert_empty(desktop)
+
+
+def test_shortcut_opens_with_explorer_selection_and_joins_images(desktop, tmp_path, monkeypatch):
+    from pypdf import PdfReader
+    sources = []
+    for index in [10, 2, 1]:
+        path = tmp_path / f'foto{index}.png'
+        Image.new('RGB', (100 + index, 50), 'orange').save(path)
+        sources.append(path.resolve())
+    asked = []
+    monkeypatch.setattr(desktop.native, 'foreground', lambda: 123)
+    monkeypatch.setattr('citrica.windows.explorer.preview_files', lambda hwnd: asked.append(hwnd) or sources)
+    desktop.toggle()
+    assert desktop.active and not desktop.paths, 'The wheel must open without waiting for Explorer'
+    spin_until(lambda: desktop.wheel.items)
+    assert asked == [123] and desktop.paths == sources
+    pdf = next(item for item in desktop.wheel.items if item['id'] == 'pdf')
+    assert pdf['label'] == 'PDF único'
+    desktop.apply(pdf)
+    spin_until(lambda: desktop.counts['converted'] == 1 and not desktop.busy)
+    assert desktop.last_message == '3 imagens reunidas em imagens.pdf, junto ao original.'
+    assert [float(page.mediabox.width) for page in PdfReader(tmp_path / 'imagens.pdf').pages] == [101, 102, 110]
+    assert_empty(desktop)
+
+
+def test_late_explorer_selection_does_not_reopen_or_replace_the_wheel(desktop, tmp_path, monkeypatch):
+    source, other = image_file(tmp_path), tmp_path / 'outra.png'
+    Image.new('RGB', (20, 20), 'blue').save(other)
+    release = threading.Event()
+    monkeypatch.setattr('citrica.windows.explorer.preview_files', lambda hwnd: release.wait(5) and [source])
+    desktop.toggle()
+    desktop.toggle()
+    desktop.show_wheel([other])
+    release.set()
+    spin_until(lambda: not desktop.jobs and desktop.wheel.items)
+    assert desktop.paths == [other.resolve()]
 
 
 def test_windows_docx_and_pdf_options_without_libreoffice(desktop, tmp_path, monkeypatch):
