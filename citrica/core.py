@@ -41,6 +41,13 @@ class Cancelled(ConversionError):
     pass
 
 
+class ImagePageError(ConversionError):
+    """One image stopped a joined PDF; keeps which one, so batch can report that file."""
+    def __init__(self, source: Path, reason: str):
+        self.source, self.reason = source, f"{reason.rstrip('.')}. Nenhum PDF foi criado."
+        super().__init__(f"{source.name}: {self.reason}")
+
+
 @dataclass(frozen=True)
 class Options:
     quality: int = 85
@@ -77,7 +84,7 @@ def formats(path: Path) -> list[str]:
         Image.init()
         available = Image.SAVE
         choices = {"png": "PNG", "jpg": "JPEG", "webp": "WEBP", "avif": "AVIF", "heic": "HEIF",
-                   "tiff": "TIFF", "bmp": "BMP", "gif": "GIF", "pdf": "PDF"}
+                   "tiff": "TIFF", "pdf": "PDF", "bmp": "BMP", "gif": "GIF"}
         return [ext for ext, codec in choices.items() if codec in available]
     if kind == "pdf":
         return ["png", "jpg", "docx", "txt", "pdf"]
@@ -104,6 +111,19 @@ def common_formats(paths: list[Path]) -> list[str]:
     if not paths:
         return []
     return [fmt for fmt in formats(paths[0]) if all(fmt in formats(path) for path in paths[1:])]
+
+
+def joins_images(paths: list[Path], fmt: str) -> bool:
+    """Several images sent to PDF become the pages of a single document."""
+    return fmt.lower() == "pdf" and len(paths) > 1 and all(family(path) == "image" for path in paths)
+
+
+def by_name(paths: list[Path]) -> list[Path]:
+    """Natural order (foto2 before foto10). File managers put the dragged file first in a selection."""
+    def key(path):
+        parts = re.split(r"([0-9]+)", path.stem.casefold())
+        return [int(part) if index % 2 else part for index, part in enumerate(parts)], str(path)
+    return sorted(paths, key=key)
 
 
 def check_cancel(cancel: threading.Event):
@@ -166,7 +186,8 @@ def publish(staged: Path, destination: Path) -> Path:
 
 def _image(source: Path, target: Path, opts: Options, cancel: threading.Event):
     with Image.open(source) as raw:
-        if getattr(raw, "n_frames", 1) > 1:
+        # Phone cameras store MPO: an ordinary photo first, then its depth/HDR auxiliary images.
+        if getattr(raw, "n_frames", 1) > 1 and raw.format != "MPO":
             raise ConversionError("Imagem animada ou multipágina: exportação não disponível nesta versão.")
         image = ImageOps.exif_transpose(raw)
         preserved_exif = image.getexif().tobytes()
@@ -181,7 +202,7 @@ def _image(source: Path, target: Path, opts: Options, cancel: threading.Event):
         elif ext == ".gif":
             image = image.convert("RGBA")
         kwargs = {}
-        if ext in {".jpg", ".webp", ".avif", ".heic"}:
+        if ext in {".jpg", ".webp", ".avif", ".heic", ".pdf"}:
             kwargs["quality"] = opts.quality
         if ext == ".png":
             kwargs["optimize"] = True
@@ -476,8 +497,59 @@ def merge_pdfs(sources: list[Path], output_dir: Path | None = None,
         raise ConversionError(str(error)) from error
 
 
+def images_to_pdf(sources: list[Path], output_dir: Path | None = None, opts: Options | None = None,
+                  cancel: threading.Event | None = None) -> list[Path]:
+    """One page per image, in the given order. If any image fails, no PDF is published."""
+    from pypdf import PdfReader, PdfWriter
+    opts, cancel = opts or Options(), cancel or threading.Event()
+    if not sources or any(family(p) != "image" or not p.is_file() for p in sources):
+        raise ConversionError("Selecione somente imagens para criar o PDF.")
+    folder = (output_dir or sources[0].parent).resolve()
+    folder.mkdir(parents=True, exist_ok=True)
+    try:
+        with tempfile.TemporaryDirectory(prefix=".citrica-", dir=folder) as directory:
+            single, target = Path(directory) / "pagina.pdf", Path(directory) / "imagens.pdf"
+            with PdfWriter() as writer:
+                # Only one decoded image at a time: a selection can hold hundreds of photos.
+                for source in sources:
+                    check_cancel(cancel)
+                    try:
+                        _image(source, single, opts, cancel)
+                    except Cancelled:
+                        raise
+                    except Exception as error:
+                        raise ImagePageError(source, str(error)) from error
+                    page = PdfReader(single).pages[0]
+                    # Pillow uses one point per pixel, over a metre for a phone photo. Shrink the
+                    # page (not the pixels) to A4 so mixed sources read and print at similar sizes.
+                    short, long = sorted((float(page.mediabox.width), float(page.mediabox.height)))
+                    scale = min(595 / short, 842 / long)
+                    if scale < 1:
+                        page.scale_by(scale)
+                    writer.add_page(page)
+                writer.write(target)
+            check_cancel(cancel)
+            return [publish(target, folder / target.name)]
+    except (Cancelled, ConversionError):
+        raise
+    except Exception as error:
+        raise ConversionError(str(error)) from error
+
+
 def batch(paths: list[Path], fmt: str, output_dir: Path | None, opts: Options,
           cancel: threading.Event, progress: Callable[[Path, list[Path], str], None]):
+    """Convert each file, except several images to PDF: those report once, as one document."""
+    if joins_images(paths, fmt):
+        pages = by_name(paths)
+        try:
+            progress(pages[0], images_to_pdf(pages, output_dir, opts, cancel), "")
+        except Cancelled:
+            progress(pages[0], [], "Cancelado")
+        except ImagePageError as error:
+            progress(error.source, [], error.reason)
+        except ConversionError as error:
+            progress(pages[0], [], str(error))
+        return
     for path in paths:
         if cancel.is_set():
             break

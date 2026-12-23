@@ -10,7 +10,9 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageFont, ImageOps
 
-from citrica.core import ConversionError, Options, check_cancel, convert, family, merge_pdfs, publish, run_process
+from citrica.core import (
+    ConversionError, Options, check_cancel, convert, family, images_to_pdf, merge_pdfs, publish, run_process,
+)
 from citrica.runtime import localsend_command, program, run_external
 
 # All geometry is explicit in source pixels; all times are seconds. No destructive
@@ -381,6 +383,8 @@ def execute(tool, paths, params=None, output_dir=None, cancel=None):
         raise ConversionError('Selecione arquivos locais existentes.')
     if tool == 'merge_pdf':
         return {'outputs': merge_pdfs(paths, output_dir, cancel)}
+    if tool == 'images_pdf':
+        return {'outputs': images_to_pdf(paths, output_dir, cancel=cancel)}
     if tool in {'compress', 'strip'}:
         outputs = []
         quality = int(number(params, 'quality', 70 if tool == 'compress' else 95, 1, 100))
@@ -422,7 +426,7 @@ def execute(tool, paths, params=None, output_dir=None, cancel=None):
     with tempfile.TemporaryDirectory(prefix='.citrica-', dir=folder) as temp:
         staging = Path(temp)
         staged = []
-        if tool in {'images_pdf', 'collage'}:
+        if tool == 'collage':
             images = []
             for path in paths:
                 check_cancel(cancel)
@@ -433,23 +437,20 @@ def execute(tool, paths, params=None, output_dir=None, cancel=None):
                     bg = Image.new('RGB', image.size, 'white')
                     bg.paste(image, mask=image.getchannel('A'))
                     images.append(bg)
-            target = staging / ('imagens.pdf' if tool == 'images_pdf' else 'colagem.png')
-            if tool == 'images_pdf':
-                images[0].save(target, save_all=True, append_images=images[1:])
-            else:
-                columns = int(number(params, 'columns', 2, 1, min(20, len(images))))
-                width = int(number(params, 'cell_width', 600, 16, 4096))
-                gap = int(number(params, 'spacing', 20, 0, 500))
-                rows = math.ceil(len(images)/columns)
-                size = (columns*width+(columns+1)*gap, rows*width+(rows+1)*gap)
-                if size[0]*size[1] > 100_000_000:
-                    raise ConversionError('Colagem excede o limite de 100 megapixels.')
-                canvas = Image.new('RGB', size, params.get('color', '#ffffff'))
-                for i, image in enumerate(images):
-                    tile = ImageOps.contain(image, (width, width))
-                    canvas.paste(tile, (gap+(i%columns)*(width+gap)+(width-tile.width)//2,
-                                        gap+(i//columns)*(width+gap)+(width-tile.height)//2))
-                canvas.save(target)
+            target = staging / 'colagem.png'
+            columns = int(number(params, 'columns', 2, 1, min(20, len(images))))
+            width = int(number(params, 'cell_width', 600, 16, 4096))
+            gap = int(number(params, 'spacing', 20, 0, 500))
+            rows = math.ceil(len(images)/columns)
+            size = (columns*width+(columns+1)*gap, rows*width+(rows+1)*gap)
+            if size[0]*size[1] > 100_000_000:
+                raise ConversionError('Colagem excede o limite de 100 megapixels.')
+            canvas = Image.new('RGB', size, params.get('color', '#ffffff'))
+            for i, image in enumerate(images):
+                tile = ImageOps.contain(image, (width, width))
+                canvas.paste(tile, (gap+(i%columns)*(width+gap)+(width-tile.width)//2,
+                                    gap+(i//columns)*(width+gap)+(width-tile.height)//2))
+            canvas.save(target)
             staged.append(target)
         elif tool == 'target_size':
             from citrica.size_target import fit

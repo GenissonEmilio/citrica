@@ -32,7 +32,7 @@ from PySide6.QtWidgets import (
 )
 
 from citrica import __version__
-from citrica.core import LABELS, Options, batch, common_formats, dependencies, family, merge_pdfs
+from citrica.core import LABELS, Options, batch, common_formats, dependencies, family, joins_images, merge_pdfs
 
 ICON = Path(__file__).parent / "assets" / "citrica.svg"
 if sys.platform == 'win32' and ICON.with_suffix('.ico').is_file():
@@ -490,7 +490,7 @@ class MainWindow(QMainWindow):
         self.worker.item_done.connect(self.result)
         self.worker.finished.connect(self.finished)
         self.completed = self.failed = 0
-        self.progress.setRange(0, 1 if merge else len(self.paths))
+        self.progress.setRange(0, 1 if merge or joins_images(self.paths, fmt) else len(self.paths))
         self.progress.setValue(0)
         self.progress.show()
         self.cancel_button.show()

@@ -9,9 +9,10 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
 from pathlib import Path
 
-from citrica.core import Options, common_formats, convert
+from citrica.core import Options, batch, common_formats, joins_images
 from citrica.runtime import external_environment
 
 UUID = "citrica@genissonemilio.github.io"
@@ -148,7 +149,8 @@ def request(payload):
         from citrica.tools import available_tools
         def entries(mode):
             if mode == 'convert':
-                return [{"id": f, "label": f.upper(), "kind": "format"} for f in common_formats(paths)]
+                return [{"id": f, "label": "PDF único" if joins_images(paths, f) else f.upper(), "kind": "format"}
+                        for f in common_formats(paths)]
             return [{"id": t["id"], "label": t["label"], "kind": "tool"}
                     for t in available_tools(paths, actions=mode == 'actions')]
         if payload['op'] == 'palette':
@@ -158,11 +160,11 @@ def request(payload):
         return {"items": entries(mode), "selection": selection_info(paths)}
     if payload["op"] == "convert":
         outputs, errors = [], []
-        for path in paths:
-            try:
-                outputs.extend(str(p) for p in convert(path, payload["format"], opts=Options()))
-            except Exception as e:
-                errors.append(f"{path.name}: {e}")
+        def progress(source, results, error):
+            outputs.extend(str(p) for p in results)
+            if error:
+                errors.append(f"{source.name}: {error}")
+        batch(paths, payload["format"], None, Options(), threading.Event(), progress)
         return {"outputs": outputs, "errors": errors}
     if payload['op'] == 'tool':
         from citrica.tools import execute
