@@ -16,7 +16,7 @@ from pathlib import Path
 
 from PIL import Image, ImageEnhance, ImageOps
 from PIL.ImageQt import ImageQt
-from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QThread, QTimer, QUrl, Signal, Slot
+from PySide6.QtCore import QMetaObject, QPointF, QRectF, QSize, Qt, QThread, QTimer, QUrl, Signal, Slot
 from PySide6.QtGui import QColor, QDesktopServices, QImage, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
     QAbstractItemView, QCheckBox, QColorDialog, QComboBox, QDialog, QDialogButtonBox,
@@ -302,6 +302,17 @@ class ImageSelection(QWidget):
             painter.setPen(Qt.PenStyle.NoPen)
             for point in self.handles().values():
                 painter.drawRoundedRect(QRectF(point.x() - 4, point.y() - 4, 8, 8), 2, 2)
+
+
+def release_media(player):
+    """Stop the preview and let go of its file.
+
+    PySide 6.12.0 keeps the interpreter lock during QMediaPlayer.stop(), and Qt
+    waits there for an audio thread that needs the same lock: the application
+    froze while closing. Calling the slot through Qt releases it in any version.
+    """
+    QMetaObject.invokeMethod(player, 'stop', Qt.ConnectionType.DirectConnection)
+    player.setSource(QUrl())
 
 
 class Timeline(QWidget):
@@ -1428,8 +1439,7 @@ class EditorDialog(QDialog):
         self.seek_timer.stop()
         self.update_timer.stop()
         if self.player is not None:
-            self.player.stop()
-            self.player.setSource(QUrl())
+            release_media(self.player)
         threads = [*self.preview_threads]
         if self.worker is not None:
             threads.append(self.worker)
@@ -1449,8 +1459,7 @@ class EditorDialog(QDialog):
         self.seek_timer.stop()
         self.update_timer.stop()
         if self.player is not None:
-            self.player.stop()
-            self.player.setSource(QUrl())
+            release_media(self.player)
         for thread in self.preview_threads:
             thread.cancel.set()
         if any(thread.isRunning() for thread in self.preview_threads):
