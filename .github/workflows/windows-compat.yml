@@ -1,0 +1,56 @@
+name: Compatibilidade dos pacotes no Windows
+on:
+  push:
+    branches: [claude/project-thread-7lthxd]
+permissions:
+  contents: read
+jobs:
+  source:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025, windows-11-arm]
+        python: ['3.12', '3.13', '3.14']
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Instalar
+        run: python -m pip install --only-binary ":all:" --no-binary citrica ".[dev]"
+      - name: Pacotes
+        if: always()
+        run: python tests/windows/package_compat.py
+      - name: Pacotes sem o Visual C++ Redistributable
+        if: always()
+        run: python tests/windows/package_compat.py --hide-system-runtime
+      - name: Testes
+        if: always()
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python -m pytest -q
+  released:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    env:
+      PYTHONUTF8: '1'
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: gh release download v0.7.0 --pattern "*portable-unsigned-test.zip" --output portable.zip
+      - run: 7z x portable.zip -oportable -y | Select-Object -Last 3
+      - run: python tests/windows/package_compat.py --app portable/Citrica/citrica-cli.exe
+        if: always()
+      - run: python tests/windows/package_compat.py --app portable/Citrica/citrica-cli.exe --hide-system-runtime
+        if: always()
