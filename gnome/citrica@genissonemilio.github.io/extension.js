@@ -427,7 +427,8 @@ export default class Citrica extends Extension {
             const outputs = result.outputs ?? [];
             const errors = result.error ? [result.error] : result.errors ?? [];
             this._counts.converted += outputs.length;
-            const ready = `${outputs.length} ${outputs.length === 1 ? 'cópia pronta' : 'cópias prontas'}`;
+            const ready = result.joined ? `${result.joined} imagens reunidas em um PDF` :
+                `${outputs.length} ${outputs.length === 1 ? 'cópia pronta' : 'cópias prontas'}`;
             const show = outputs.length ? [['Mostrar na pasta', () => this._reveal(outputs[outputs.length - 1])]] : [];
             if (result.cancelled) {
                 this._notify('Conversão cancelada', outputs.length ? `${ready} antes do cancelamento.` :

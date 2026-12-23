@@ -10,7 +10,9 @@ import pytest
 from PIL import Image
 from pypdf import PdfReader, PdfWriter
 
-from citrica.core import Cancelled, ConversionError, Options, common_formats, convert, merge_pdfs
+from citrica.core import (
+    Cancelled, ConversionError, Options, batch, by_name, common_formats, convert, images_to_pdf, merge_pdfs,
+)
 from citrica.runtime import program
 
 
@@ -100,6 +102,120 @@ def test_pdf_all_pages_and_merge(tmp_path):
     assert len(PdfReader(result).pages) == 3
     stripped = convert(source, "pdf")[0]
     assert "/Author" not in PdfReader(stripped).metadata
+
+
+def run_batch(paths, fmt, cancel=None):
+    calls = []
+    batch(paths, fmt, None, Options(), cancel or threading.Event(), lambda *call: calls.append(call))
+    return calls
+
+
+def page_colors(pdf):
+    import pymupdf
+    with pymupdf.open(pdf) as document:
+        pixmaps = [page.get_pixmap(alpha=False) for page in document]
+        return [pix.pixel(pix.width // 2, pix.height // 2) for pix in pixmaps]
+
+
+def test_several_images_to_pdf_become_one_document_in_name_order(tmp_path):
+    # The selection starts with the dragged file, as file managers send it.
+    colors = {"Foto10.png": (0, 0, 255), "foto2.jpg": (0, 128, 0), "foto1.webp": (255, 0, 0)}
+    for name, color in colors.items():
+        Image.new("RGB", (80, 40), color).save(tmp_path / name, quality=100)
+    calls = run_batch([tmp_path / name for name in colors], "pdf")
+    assert calls == [(tmp_path / "foto1.webp", [tmp_path / "imagens.pdf"], "")]
+    for found, expected in zip(page_colors(tmp_path / "imagens.pdf"),
+                               [(255, 0, 0), (0, 128, 0), (0, 0, 255)], strict=True):
+        assert all(abs(a - b) <= 6 for a, b in zip(found, expected))
+    assert sorted(p.name for p in tmp_path.iterdir()) == sorted([*colors, "imagens.pdf"])
+    assert run_batch([tmp_path / name for name in colors], "pdf")[0][1] == [tmp_path / "imagens (1).pdf"]
+
+
+def test_other_selections_are_still_converted_file_by_file(tmp_path, image):
+    second = tmp_path / "outra.png"
+    Image.new("RGB", (20, 20), "red").save(second)
+    assert [call[1] for call in run_batch([image, second], "jpg")] == [[image.with_suffix(".jpg")],
+                                                                      [second.with_suffix(".jpg")]]
+    assert run_batch([image], "pdf")[0][1] == [image.with_suffix(".pdf")]
+    document = make_pdf(tmp_path / "documento.pdf")
+    assert len(run_batch([second, document], "pdf")) == 2
+
+
+def test_natural_name_order():
+    names = ["IMG_10", "foto 2", "img_9", "foto", "2024-02", "10", "9"]
+    assert [p.stem for p in by_name([Path(name + ".png") for name in names])] == [
+        "9", "10", "2024-02", "foto", "foto 2", "img_9", "IMG_10"]
+
+
+def test_joined_pages_fit_a4_keep_pixels_and_drop_private_metadata(tmp_path):
+    exif = Image.Exif()
+    exif[274] = 6  # A portrait photo stored sideways, as phones do.
+    exif[315] = "Private Author"
+    portrait, landscape, small = (tmp_path / f"{name}.jpg" for name in ("a", "b", "c"))
+    Image.new("RGB", (4000, 3000), "red").save(portrait, exif=exif)
+    Image.new("RGB", (4000, 1000), "blue").save(landscape)
+    Image.new("RGB", (300, 200), "green").save(small)
+    output = images_to_pdf([portrait, landscape, small])[0]
+    reader = PdfReader(output)
+    sizes = [(round(float(p.mediabox.width)), round(float(p.mediabox.height))) for p in reader.pages]
+    assert sizes == [(595, 793), (842, 210), (300, 200)]
+    assert [page.images[0].image.size for page in reader.pages] == [(3000, 4000), (4000, 1000), (300, 200)]
+    assert b"Private Author" not in output.read_bytes()
+
+
+def test_failed_image_is_named_and_leaves_no_partial_pdf(tmp_path, image):
+    broken = tmp_path / "quebrada.png"
+    broken.write_bytes(b"not an image")
+    [(source, outputs, error)] = run_batch([image, broken], "pdf")
+    assert source == broken and outputs == [] and "Nenhum PDF foi criado" in error
+    with pytest.raises(ConversionError, match="quebrada.png"):
+        images_to_pdf([image, broken])
+    assert not list(tmp_path.glob("*.pdf")) and not list(tmp_path.glob(".citrica-*"))
+
+
+def test_cancelled_join_leaves_no_output(tmp_path, image):
+    cancel = threading.Event()
+    cancel.set()
+    assert run_batch([image, image], "pdf", cancel) == [(image, [], "Cancelado")]
+    assert not list(tmp_path.glob("*.pdf")) and not list(tmp_path.glob(".citrica-*"))
+
+
+def test_phone_photo_with_auxiliary_image_is_accepted(tmp_path):
+    source = tmp_path / "celular.jpg"
+    Image.new("RGB", (60, 40), "red").save(source, format="MPO", save_all=True,
+                                           append_images=[Image.new("RGB", (30, 20), "gray")])
+    with Image.open(source) as raw:
+        assert raw.n_frames == 2
+    with Image.open(convert(source, "png")[0]) as result:
+        assert result.size == (60, 40)
+    assert len(PdfReader(images_to_pdf([source, source])[0]).pages) == 2
+
+
+def test_gnome_bridge_and_cli_join_images(tmp_path, monkeypatch, capsys):
+    import sys
+    from citrica.__main__ import main
+    from citrica.desktop import request
+    first, second = tmp_path / "a.png", tmp_path / "b.png"
+    Image.new("RGB", (30, 20), "red").save(first)
+    Image.new("RGB", (30, 20), "blue").save(second)
+    def pdf_label(paths):
+        items = request({"op": "capabilities", "paths": paths})["items"]
+        assert "pdf" in [item["id"] for item in items[:7]], "PDF precisa estar na primeira página da roda"
+        return next(item["label"] for item in items if item["id"] == "pdf")
+    assert pdf_label([str(first), str(second)]) == "PDF único"
+    assert pdf_label([str(first)]) == "PDF"
+    result = request({"op": "convert", "format": "pdf", "paths": [str(second), str(first)]})
+    assert result == {"outputs": [str(tmp_path / "imagens.pdf")], "errors": [], "cancelled": False, "joined": 2}
+    # The command line keeps the typed order, and --to still converts one by one.
+    monkeypatch.setattr(sys, "argv", ["citrica", str(second), str(first), "--merge-pdf"])
+    assert main() == 0
+    joined = Path(capsys.readouterr().out.strip())
+    assert joined.name == "imagens (1).pdf"
+    blue, red = page_colors(joined)
+    assert blue[2] > 200 > blue[0] and red[0] > 200 > red[2]
+    monkeypatch.setattr(sys, "argv", ["citrica", str(first), str(second), "--to", "pdf"])
+    assert main() == 0
+    assert (tmp_path / "a.pdf").is_file() and (tmp_path / "b.pdf").is_file()
 
 
 def test_encrypted_pdf(tmp_path):

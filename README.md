@@ -23,7 +23,7 @@ Desde a 0.6.0, o Windows inclui FFmpeg/ffprobe, LibreOffice e OCR. A validação
 
 Como alternativas, baixe o [instalador .exe](https://github.com/GenissonEmilio/citrica/releases/download/v0.7.0/citrica-0.7.0-windows-x86_64-setup-unsigned-test.exe) ou o [ZIP portátil](https://github.com/GenissonEmilio/citrica/releases/download/v0.7.0/citrica-0.7.0-windows-x86_64-portable-unsigned-test.zip). Esses arquivos mantêm `unsigned-test` no nome e continuam sem assinatura pública. O instalador EXE usa a conta atual e cria a entrada **Enviar para → Cítrica**. No portátil, extraia tudo e abra `Citrica.exe` mantendo `_internal` ao lado.
 
-Arraste no Explorer, pressione **Shift** e solte no formato. **Alt** abre ferramentas; **Ctrl**, ações. **Ctrl+Alt+C** abre/fecha a roda. O aplicativo permanece na bandeja ao fechar as configurações. O atalho e a inicialização automática são configuráveis.
+Arraste no Explorer, pressione **Shift** e solte no formato. **Alt** abre ferramentas; **Ctrl**, ações. **Ctrl+Alt+C** abre/fecha a roda, já com os arquivos selecionados na janela do Explorer em primeiro plano. O aplicativo permanece na bandeja ao fechar as configurações. O atalho e a inicialização automática são configuráveis.
 
 Python, Qt, motores de imagem/PDF, QR e detecção de rostos estão incluídos. **PDF→DOCX, DOCX→PDF/TXT, áudio/vídeo e OCR funcionam com os motores incluídos, sem instalar Office, FFmpeg ou Tesseract à parte.** Os resultados e limites dos testes do Explorer estão na documentação de validação.
 
@@ -139,6 +139,8 @@ O tamanho alvo publica somente resultados que respeitam o limite solicitado; se 
 | SRT, VTT | SRT, VTT, TXT | Interno |
 | ZIP, TAR, TAR.GZ, TGZ | ZIP, TAR, TAR.GZ | Python |
 
+**Várias imagens em um PDF:** selecione as imagens, abra a roda com elas e escolha **PDF único**. O Cítrica cria `imagens.pdf` com uma página por imagem, na ordem natural dos nomes (foto2 antes de foto10); fotos grandes são ajustadas ao tamanho de uma folha A4, sem reduzir os pixels. Se uma imagem não puder ser lida, nenhum PDF é criado e o aviso informa qual foi. Para escolher outra ordem, use **Alt → Criar PDF** e arraste os arquivos na lista. No terminal, `--merge-pdf` segue a ordem informada e `--to pdf` mantém um PDF por imagem.
+
 Saídas são publicadas atomicamente, junto ao original por padrão; nomes repetidos recebem sufixos. Imagens animadas/multipágina são recusadas para evitar perda de quadros. SVG, RAR, Pages, EPUB e PDF→XLSX/PPTX não estão implementados. PDF→DOCX preserva texto/tabelas/imagens conforme o layout; PDFs escaneados mantêm as páginas como imagens, sem OCR automático. O motor básico de DOCX→PDF preserva conteúdo e pode alterar layouts avançados; LibreOffice é recomendado nesses casos e continua necessário para DOC/ODT/RTF, planilhas e apresentações; a limpeza de metadados não cobre documentos Office. Legendas preservam texto e tempos básicos, sem estilos específicos. Arquivos compactados são reempacotados, sem extração pública; links, nomes inseguros e entradas duplicadas são recusados (10.000 entradas / 2 GiB descompactados).
 
 ## Terminal e desenvolvimento
@@ -148,6 +150,7 @@ citrica foto.heic --to jpg
 citrica *.png --to webp --quality 80 --max-width 1920
 citrica documento.pdf --to png --output ./paginas
 citrica a.pdf b.pdf --merge-pdf --output ./resultado
+citrica frente.jpg verso.jpg --merge-pdf
 citrica video.mov --to mp4
 citrica foto.png --formats
 citrica --wheel foto.png

@@ -102,6 +102,29 @@ def test_failure_names_the_file_and_keeps_the_other_results(window, tmp_path):
     assert '1 cópia pronta, 1 arquivo não foi convertido' in window.status.text()
 
 
+def test_several_images_become_one_pdf_and_every_row_shows_its_page(window, tmp_path):
+    paths = [picture(tmp_path, name) for name in ('foto10.png', 'foto2.png', 'foto1.png')]
+    window.set_files(paths[:1])
+    assert window.format_buttons['pdf'].accessibleName() == 'Converter para PDF'
+    window.set_files(paths)
+    assert window.format_buttons['pdf'].accessibleName() == 'Converter para PDF único'
+    window.format_buttons['pdf'].click()
+    assert window.progress.maximum() == 0, 'One document has no countable steps'
+    spin(lambda: not window.running())
+    assert window.outputs == [tmp_path / 'imagens.pdf']
+    assert window.status.text() == '3 imagens reunidas em imagens.pdf.'
+    assert [window.rows[path].detail.text() for path in paths] == [
+        '✓ Página 3 de imagens.pdf', '✓ Página 2 de imagens.pdf', '✓ Página 1 de imagens.pdf']
+    paths[1].write_bytes(b'not an image')
+    window.format_buttons['pdf'].click()
+    spin(lambda: not window.running())
+    assert window.status.text() == 'O PDF não foi criado. Veja o motivo na lista.'
+    assert window.rows[paths[1]].detail.text() == \
+        'O arquivo está danificado ou não é uma imagem. Nenhum PDF foi criado.'
+    assert window.rows[paths[0]].detail.text().startswith('PNG')
+    assert [path.name for path in tmp_path.glob('*.pdf')] == ['imagens.pdf']
+
+
 def test_cancel_and_close_wait_for_the_worker(window, tmp_path, monkeypatch):
     paths = [picture(tmp_path, f'{index}.png') for index in range(3)]
     entered = threading.Event()
@@ -170,6 +193,18 @@ def test_progress_card_reports_steps_failures_and_results(tmp_path):
     assert card.timer.isActive()
     card.close()
     app.processEvents()
+
+
+def test_progress_card_describes_one_document_made_from_several_images(tmp_path):
+    progress = ProgressCard()
+    paths = [picture(tmp_path, 'a.png'), picture(tmp_path, 'b.png')]
+    progress.start('PDF único', paths, joined=2)
+    assert progress.title.text() == 'Juntando 2 imagens' and progress.bar.maximum() == 0
+    progress.finish([tmp_path / 'imagens.pdf'], [], joined=2)
+    assert progress.title.text() == '2 imagens reunidas em imagens.pdf'
+    progress.finish([], ['a.png: ilegível'], joined=2)
+    assert progress.title.text() == 'O PDF não foi criado' and progress.detail.text() == 'a.png: ilegível'
+    progress.hide()
 
 
 @pytest.mark.parametrize('key,modifiers,expected', [

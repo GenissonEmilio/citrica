@@ -19,8 +19,8 @@ from PySide6.QtWidgets import (
     QPushButton, QScrollArea, QSizePolicy, QSlider, QSpinBox, QStackedWidget, QToolButton, QVBoxLayout, QWidget,
 )
 
-from citrica.core import LABELS, Options, batch, common_formats, family
-from citrica.feedback import copies_ready, human_size, plural, reveal
+from citrica.core import LABELS, Options, batch, by_name, common_formats, family, joins_images
+from citrica.feedback import copies_ready, human_size, plural, result_title, reveal
 from citrica.style import ICON, STYLE as STYLE, color, line_icon
 
 FORMAT_HINTS = {
@@ -237,6 +237,12 @@ class FileRow(QFrame):
         self.set_detail('✓ ' + text, 'success')
         self.open_button.show()
 
+    def joined(self, output, page):
+        """This image became one page of a document shared with the other rows."""
+        self.output = output
+        self.set_detail(f'✓ Página {page} de {output.name}', 'success')
+        self.open_button.setVisible(page == 1)
+
     def failed(self, error):
         self.set_detail(error if len(error) <= 240 else error[:239] + '…', 'danger')
         self.detail.setToolTip(error)
@@ -331,20 +337,24 @@ class TileGrid(QWidget):
 
 
 class FormatButton(QPushButton):
-    def __init__(self, fmt, kind):
+    def __init__(self, fmt, kind, joined=False):
         super().__init__()
         self.setObjectName('format')
-        hint = (VIDEO_HINTS if kind == 'video' else {}).get(fmt) or FORMAT_HINTS.get(fmt, '')
+        title = 'PDF único' if joined else fmt.upper()
+        hint = 'junta todas' if joined else \
+            (VIDEO_HINTS if kind == 'video' else {}).get(fmt) or FORMAT_HINTS.get(fmt, '')
         layout = QVBoxLayout(self)
         layout.setContentsMargins(2, 7, 2, 7)
         layout.setSpacing(1)
-        for text, name in [(fmt.upper(), 'formatName'), (hint, 'formatHint')]:
+        for text, name in [(title, 'formatName'), (hint, 'formatHint')]:
             if text:
                 part = label(text, name)
                 part.setAlignment(Qt.AlignmentFlag.AlignCenter)
                 part.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
                 layout.addWidget(part)
-        self.setAccessibleName(f'Converter para {fmt.upper()}')
+        self.setAccessibleName(f'Converter para {title}')
+        if joined:
+            self.setToolTip('Uma página por imagem, na ordem dos nomes. Para escolher a ordem, use Criar PDF.')
         self.setAccessibleDescription(hint)
 
 
@@ -556,7 +566,7 @@ class MainWindow(QMainWindow):
         layout.addWidget(label('Converter para', 'heading'))
         if formats:
             for fmt in formats:
-                choice = FormatButton(fmt, next(iter(kinds)))
+                choice = FormatButton(fmt, next(iter(kinds)), joins_images(self.paths, fmt))
                 choice.clicked.connect(lambda _checked=False, fmt=fmt: self.start_conversion(fmt))
                 self.format_buttons[fmt] = choice
             layout.addWidget(TileGrid(list(self.format_buttons.values()), 104, 58))
@@ -732,14 +742,17 @@ class MainWindow(QMainWindow):
         self.worker.item_done.connect(self.result)
         self.worker.finished.connect(self.conversion_finished)
         self.outputs, self._errors, self._done = [], [], 0
+        self._joined = len(self.paths) if joins_images(self.paths, fmt) else 0
+        self._steps = 1 if self._joined else len(self.paths)
         for index, row in enumerate(self.rows.values()):
-            row.waiting(index == 0)
-        # One file has no measurable steps: show activity instead of a fake 0%.
-        self.progress.setRange(0, len(self.paths) if len(self.paths) > 1 else 0)
+            row.waiting(index == 0 or self._joined)
+        # A single result has no measurable steps: show activity instead of a fake 0%.
+        self.progress.setRange(0, self._steps if self._steps > 1 else 0)
         self.progress.setValue(0)
         self._set_busy(True)
         self.reveal_button.hide()
-        self.status.setText(f'Convertendo para {fmt.upper()}…')
+        self.status.setText(f'Juntando {self._joined} imagens em um PDF…' if self._joined else
+                            f'Convertendo para {fmt.upper()}…')
         self.footer.show()
         self.worker.start()
 
@@ -753,9 +766,13 @@ class MainWindow(QMainWindow):
                 row.failed(error)
         else:
             self.outputs += outputs
-            if row:
+            if self._joined:
+                for page, path in enumerate(by_name(self.paths), 1):
+                    if path in self.rows:
+                        self.rows[path].joined(outputs[0], page)
+            elif row:
                 row.done(outputs)
-        if self._done < len(self.paths) and not self.worker.cancel.is_set():
+        if self._done < self._steps and not self.worker.cancel.is_set():
             following = self.rows.get(self.paths[self._done])
             if following:
                 following.waiting(True)
@@ -769,9 +786,11 @@ class MainWindow(QMainWindow):
         for row in self.rows.values():
             if row.output is None and row.detail.objectName() == 'muted':
                 row.describe()
-        ready = copies_ready(len(self.outputs))
+        ready = result_title(self.outputs, self._joined)
         if cancelled:
             text = f'Conversão cancelada. {ready} antes do cancelamento.' if self.outputs else 'Conversão cancelada.'
+        elif self._errors and self._joined:
+            text = 'O PDF não foi criado. Veja o motivo na lista.'
         elif self._errors:
             failed = plural(len(self._errors), 'arquivo não foi convertido', 'arquivos não foram convertidos')
             text = f'{ready}, {failed}. Veja o motivo na lista.' if self.outputs else \
@@ -779,7 +798,7 @@ class MainWindow(QMainWindow):
         else:
             folders = {path.parent for path in self.outputs}
             where = next(iter(folders)).name if len(folders) == 1 else ''
-            text = f'{ready} em {where}.' if where else f'{ready}.'
+            text = f'{ready} em {where}.' if where and not self._joined else f'{ready}.'
         self.status.setText(text)
         self._set_busy(False)
         self.reveal_button.setVisible(bool(self.outputs))

@@ -141,5 +141,5 @@ def test_desktop_conversion_stops_cleanly_on_terminate(tmp_path):
         time.sleep(.05)
     process.send_signal(signal.SIGTERM)
     output, _ = process.communicate(timeout=15)
-    assert json.loads(output) == {'outputs': [], 'errors': [], 'cancelled': True}
+    assert json.loads(output) == {'outputs': [], 'errors': [], 'cancelled': True, 'joined': 0}
     assert [path.name for path in tmp_path.iterdir()] == ['video.mp4']

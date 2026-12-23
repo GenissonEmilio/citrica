@@ -20,9 +20,9 @@ from PySide6.QtWidgets import (
 from citrica import __version__
 from citrica.appearance import WheelAppearancePicker
 from citrica.companion import Shelf, ToolDialog, file_action
-from citrica.core import Options, batch, dependencies
+from citrica.core import Options, batch, dependencies, joins_images
 from citrica.desktop import request
-from citrica.feedback import ProgressCard, copies_ready
+from citrica.feedback import ProgressCard, result_title
 from citrica.gui import MainWindow
 from citrica.settings_ui import ShortcutField, card, gesture_card, scroll_page, settings_frame
 from citrica.style import ICON, apply_style
@@ -342,8 +342,23 @@ class Desktop(QObject):
     def toggle(self):
         if self.active or self.armed:
             self.hide_wheel()
-        else:
-            self.show_wheel([])
+            return
+        window = self.native.foreground()
+        self.show_wheel([])
+        if self.active:
+            self.load_selection(window)
+
+    def load_selection(self, hwnd):
+        """Fill the wheel just opened by the shortcut with the files selected in that Explorer window."""
+        from citrica.windows.explorer import preview_files
+        token = self.generation
+        def done(paths):
+            # A drag, a pick or a dismissal in the meantime owns the wheel.
+            if paths and token == self.generation and self.active and not self.dragging:
+                self.show_wheel(paths)
+        def failed(error):
+            logging.getLogger('citrica').info('Seleção do Explorer indisponível: %s', error)
+        self.job(lambda _cancel: preview_files(hwnd), done, failed)
 
     def show_wheel(self, paths, mode='convert', dragging=False, verified=True):
         if self.busy or self._quitting:
@@ -567,7 +582,8 @@ class Desktop(QObject):
             QTimer.singleShot(0, action)
             return
         self.busy = True
-        self.progress.start(item['label'], paths)
+        joined = len(paths) if joins_images(paths, item['id']) else 0
+        self.progress.start(item['label'], paths, joined)
         def work(cancel, report):
             outputs, errors, done = [], [], 0
             def progress(source, results, error):
@@ -584,9 +600,9 @@ class Desktop(QObject):
             self.busy, self.conversion = False, None
             self.counts['converted'] += len(outputs)
             self.counts['errors'] += len(errors)
-            self.last_message = '\n'.join(errors) or copies_ready(len(outputs))
+            self.last_message = '\n'.join(errors) or result_title(outputs, joined)
             if not self._quitting:
-                self.progress.finish(outputs, errors, result['cancelled'])
+                self.progress.finish(outputs, errors, result['cancelled'], joined)
         def failed(error):
             self.busy, self.conversion = False, None
             self.counts['errors'] += 1

@@ -29,6 +29,13 @@ def copies_ready(count):
     return plural(count, 'cópia pronta', 'cópias prontas')
 
 
+def result_title(outputs, joined=0):
+    """What was created: one copy per file, or one PDF from ``joined`` images."""
+    if joined and outputs:
+        return f'{joined} imagens reunidas em {Path(outputs[0]).name}'
+    return copies_ready(len(outputs))
+
+
 def reveal(path):
     """Show the finished file selected in the file manager, or at least its folder."""
     path = Path(path)
@@ -107,13 +114,15 @@ class ProgressCard(QWidget):
         self.timer.setSingleShot(True)
         self.timer.timeout.connect(self.hide)
 
-    def start(self, label, paths):
+    def start(self, label, paths, joined=0):
         self.timer.stop()
         self.outputs = []
-        self.title.setText(f'Convertendo para {label}')
-        self.detail.setText(paths[0].name if len(paths) == 1 else f'0 de {len(paths)} arquivos')
-        # One file has no measurable steps: show activity instead of a fake 0%.
-        self.bar.setRange(0, len(paths) if len(paths) > 1 else 0)
+        self.title.setText(f'Juntando {joined} imagens' if joined else f'Convertendo para {label}')
+        steps = 1 if joined else len(paths)
+        self.detail.setText('Um PDF, com uma página por imagem' if joined else
+                            paths[0].name if steps == 1 else f'0 de {steps} arquivos')
+        # A single result has no measurable steps: show activity instead of a fake 0%.
+        self.bar.setRange(0, steps if steps > 1 else 0)
         self.bar.setValue(0)
         self.bar.show()
         self.cancel_button.setEnabled(True)
@@ -123,11 +132,11 @@ class ProgressCard(QWidget):
         self._place()
 
     def step(self, done, total, name):
-        if total > 1:
+        if self.bar.maximum() > 1:
             self.bar.setValue(done)
             self.detail.setText(f'{done} de {total} · {name}')
 
-    def finish(self, outputs, errors, was_cancelled=False):
+    def finish(self, outputs, errors, was_cancelled=False, joined=0):
         self.outputs = list(outputs)
         self.bar.hide()
         self.cancel_button.hide()
@@ -139,15 +148,16 @@ class ProgressCard(QWidget):
                                 'Nenhuma cópia foi criada.')
         elif errors:
             failed = plural(len(errors), 'arquivo não foi convertido', 'arquivos não foram convertidos')
-            self.title.setText(f'{copies_ready(len(outputs))}, {failed}' if outputs else failed.capitalize())
+            self.title.setText('O PDF não foi criado' if joined else
+                               f'{copies_ready(len(outputs))}, {failed}' if outputs else failed.capitalize())
             shown = [error if len(error) <= 180 else error[:179] + '…' for error in errors[:3]]
             if len(errors) > 3:
                 shown.append(f'e mais {len(errors) - 3}.')
             self.detail.setText('\n'.join(shown))
         else:
-            self.title.setText(copies_ready(len(outputs)))
-            self.detail.setText(outputs[0].name if len(outputs) == 1 else f'Em {outputs[0].parent.name}'
-                                if outputs else '')
+            self.title.setText(result_title(outputs, joined))
+            self.detail.setText(outputs[0].name if len(outputs) == 1 and not joined else
+                                f'Em {outputs[0].parent.name}' if outputs else '')
         self._place()
         if not errors:
             self.timer.start(self.DISMISS_AFTER)

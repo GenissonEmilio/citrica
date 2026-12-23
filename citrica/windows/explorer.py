@@ -22,6 +22,24 @@ def explorer_window(hwnd):
     return name.value in {'CabinetWClass', 'ExploreWClass'}
 
 
+def front_tab(windows, hwnd):
+    """Windows 11 tabs share one HWND. Keep the tab in front, or none if it cannot be told apart."""
+    if len(windows) < 2:
+        return windows
+    import pythoncom
+    import win32gui
+    from win32com.shell import shell
+    front = win32gui.FindWindowEx(int(hwnd), 0, 'ShellTabWindowClass', None)
+    def is_front(window):
+        try:
+            provider = window._oleobj_.QueryInterface(pythoncom.IID_IServiceProvider)
+            browser = provider.QueryService(shell.IID_IShellBrowser, shell.IID_IShellBrowser)
+            return bool(front) and browser.GetWindow() == front
+        except (AttributeError, pythoncom.com_error):
+            return False
+    return [window for window in windows if is_front(window)]
+
+
 def preview_files(hwnd):
     if not explorer_window(hwnd):
         return []
@@ -56,10 +74,15 @@ def selected_files(hwnd):
     pythoncom.CoInitialize()
     try:
         shell = Dispatch('Shell.Application')
+        windows = []
         for window in shell.Windows():
             try:
-                if int(window.HWND) != int(hwnd):
-                    continue
+                if int(window.HWND) == int(hwnd):
+                    windows.append(window)
+            except (AttributeError, OSError, pythoncom.com_error):
+                continue
+        for window in front_tab(windows, hwnd):
+            try:
                 selected = window.Document.SelectedItems()
                 if not 0 < selected.Count <= 1000:
                     return []

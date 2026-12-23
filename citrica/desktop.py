@@ -12,7 +12,7 @@ import sys
 import threading
 from pathlib import Path
 
-from citrica.core import Options, batch, common_formats
+from citrica.core import Options, batch, common_formats, joins_images
 from citrica.runtime import external_environment
 
 UUID = "citrica@genissonemilio.github.io"
@@ -149,7 +149,8 @@ def request(payload, cancel=None):
         from citrica.tools import available_tools
         def entries(mode):
             if mode == 'convert':
-                return [{"id": f, "label": f.upper(), "kind": "format"} for f in common_formats(paths)]
+                return [{"id": f, "label": "PDF único" if joins_images(paths, f) else f.upper(), "kind": "format"}
+                        for f in common_formats(paths)]
             return [{"id": t["id"], "label": t["label"], "kind": "tool"}
                     for t in available_tools(paths, actions=mode == 'actions')]
         if payload['op'] == 'palette':
@@ -165,7 +166,8 @@ def request(payload, cancel=None):
             if error and not cancel.is_set():
                 errors.append(f"{source.name}: {error}")
         batch(paths, payload["format"], None, Options(), cancel, progress)
-        return {"outputs": outputs, "errors": errors, "cancelled": cancel.is_set()}
+        joined = len(paths) if joins_images(paths, payload["format"]) else 0
+        return {"outputs": outputs, "errors": errors, "cancelled": cancel.is_set(), "joined": joined}
     if payload['op'] == 'tool':
         from citrica.tools import execute
         result = execute(payload['tool'], paths, payload.get('params', {}))

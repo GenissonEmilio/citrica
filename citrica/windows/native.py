@@ -84,6 +84,9 @@ class NativeDesktop(QObject):
     def down(self, key):
         return bool(self.user.GetAsyncKeyState(key) & 0x8000)
 
+    def foreground(self):
+        return self.user.GetForegroundWindow()
+
     def left_down(self):
         return self.down(2 if self.user.GetSystemMetrics(23) else 1)
 
